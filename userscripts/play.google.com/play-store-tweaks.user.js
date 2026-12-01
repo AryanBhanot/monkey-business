@@ -4,8 +4,8 @@
 // @description Extra links, shortcuts and fixes for the Google Play Store
 // @author      AryanBhanot
 // @icon        https://raw.githubusercontent.com/AryanBhanot/monkey-business/main/userscripts/play.google.com/icons/play-store-tweaks.png?v=0.10.0
-// @match       https://play.google.com/store/*
-// @version     0.18.2
+// @match       https://play.google.com/*
+// @version     0.18.3
 // @license     MIT
 // @homepageURL https://github.com/AryanBhanot/monkey-business
 // @supportURL  https://github.com/AryanBhanot/monkey-business/issues
@@ -846,6 +846,13 @@ html[data-gpt-theme="dark"] .gpt-panel label:hover { background: rgba(129,201,14
     // Add, update or remove the bars so there is exactly one per Install button on the
     // page. Safe to call repeatedly.
     function update() {
+        // We match all of play.google.com (so Violentmonkey doesn't flag the script when you
+        // arrive from a page outside /store/ and Play swaps pages without reloading), but only
+        // act on store pages.
+        if (!location.pathname.startsWith("/store/")) {
+            for (const b of document.querySelectorAll(".gpt-bar")) b.remove();
+            return;
+        }
         syncTheme();
         unwrapRedirects();
         markGalleries();
