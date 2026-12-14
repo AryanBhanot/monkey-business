@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gemini Default Model
 // @namespace    https://github.com/AryanBhanot/monkey-business
-// @version      0.3.0
+// @version      0.3.1
 // @description  Starts every new Gemini chat on your model and thinking level, with a separate default for Task mode.
 // @author       Aryan Bhanot
 // @license      MIT
@@ -219,15 +219,19 @@
     return node;
   };
 
-  function gearIcon() {
+  const GEAR =
+    'M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.5h-4a.5.5 0 0 0-.5.4l-.4 2.7a7.6 7.6 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.6c0 .3.2.5.5.5h4c.2 0 .5-.2.5-.4l.4-2.7c.6-.2 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6L19.4 13zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z';
+  const CHECK = 'M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z';
+  function icon(d, size) {
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('width', '18');
-    svg.setAttribute('height', '18');
+    svg.setAttribute('width', String(size));
+    svg.setAttribute('height', String(size));
     svg.setAttribute('fill', 'currentColor');
+    svg.setAttribute('aria-hidden', 'true');
     const shape = document.createElementNS(ns, 'path');
-    shape.setAttribute('d', 'M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.5h-4a.5.5 0 0 0-.5.4l-.4 2.7a7.6 7.6 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.6c0 .3.2.5.5.5h4c.2 0 .5-.2.5-.4l.4-2.7c.6-.2 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6L19.4 13zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z');
+    shape.setAttribute('d', d);
     svg.append(shape);
     return svg;
   }
@@ -256,13 +260,17 @@
   document.addEventListener('keydown', (e) => e.key === 'Escape' && closeSettings(), true);
   panel.addEventListener('keydown', (e) => e.key === 'Escape' && closeSettings());
 
-  // A row of buttons where at most one is on; pressing the one that is on turns it off.
-  function segments(className, options, value, set) {
+  // Buttons where at most one is on; pressing the one that is on turns it off.
+  // 'gdm-list' lays them out like Gemini's own menu rows, 'gdm-pills' like its Chat / Task switch.
+  function segments(className, options, value, set, layout = 'gdm-list') {
     return el(
       'div',
-      { className: `gdm-segments ${className}` },
-      ...options.map(([key, text, title]) => {
-        const button = el('button', { type: 'button', textContent: text, title: title || '' });
+      { className: `${layout} ${className}` },
+      ...options.map(([key, text, sub]) => {
+        const button =
+          layout === 'gdm-list'
+            ? el('button', { type: 'button' }, icon(CHECK, 18), el('span', { className: 'gdm-name' }, text, sub ? el('small', { textContent: sub }) : ''))
+            : el('button', { type: 'button', textContent: text });
         button.dataset.key = key;
         button.setAttribute('aria-pressed', String(value === key));
         button.addEventListener('click', () => {
@@ -288,23 +296,29 @@
     const chatPick = chatModels.find((m) => m.id === chat.model);
     const autoPicked = chatPick && /^auto$/i.test(chatPick.name);
     panel.replaceChildren(
+      el('div', { className: 'gdm-title', textContent: 'New chats start with' }),
       section(
         'Chat',
         chatModels.length
           ? segments('gdm-chat', chatModels.map((m) => [m.id, m.name, m.sub]), chat.model, (v) => (chat.model = v))
-          : note('Open the model menu in Chat once to list your models.'),
+          : note('Reading your models…'),
         config.levels.length && !autoPicked
-          ? el('div', { className: 'gdm-line' }, el('span', { textContent: 'Thinking' }), segments('gdm-level', config.levels.map((l) => [l, l]), chat.level, (v) => (chat.level = v)))
+          ? el(
+              'div',
+              { className: 'gdm-line' },
+              el('span', { textContent: 'Thinking' }),
+              segments('gdm-level', config.levels.map((l) => [l, l]), chat.level, (v) => (chat.level = v), 'gdm-pills')
+            )
           : ''
       ),
+      el('hr'),
       section(
         'Task',
         taskModels.length
           ? segments('gdm-task', taskModels.map((m) => [m.id, m.name, m.sub]), task.model, (v) => (task.model = v))
-          : note('Switch to Task once to list its models.'),
-        note('Task mode has no thinking levels in Gemini.')
+          : note('Switch to Task once to list its models.')
       ),
-      note('New chats start like this. Click a choice again to leave it to Gemini.')
+      note('Click a choice again to leave it to Gemini.')
     );
   }
 
@@ -341,7 +355,7 @@
   function addButton() {
     const switcher = $('bard-mode-switcher');
     if (!switcher || switcher.parentElement.querySelector('.gdm-open')) return;
-    const button = el('button', { type: 'button', className: 'gdm-open', title: 'Default model settings' }, gearIcon());
+    const button = el('button', { type: 'button', className: 'gdm-open', title: 'Default model settings' }, icon(GEAR, 18));
     button.setAttribute('aria-label', 'Default model settings');
     button.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -354,25 +368,46 @@
   GM_addStyle(`
     html.gdm-busy .cdk-overlay-container, html.gdm-busy .cdk-overlay-popover { opacity: 0 !important; }
     /* The picker has wide padding of its own, so the gear tucks into it. */
-    .gdm-open { border: 0; padding: 0; margin: 0 -8px 0 0; position: relative; z-index: 1; background: none; color: inherit;
-      opacity: .6; cursor: pointer; width: 28px; height: 28px; border-radius: 50%; align-self: center; flex: none;
-      display: grid; place-items: center; }
-    .gdm-open:hover, .gdm-open:focus-visible { opacity: 1; background: rgba(128,128,128,.2); }
-    .gdm-panel { box-sizing: border-box; width: min(380px, calc(100vw - 16px)); overflow: auto; padding: 14px; border-radius: 20px;
-      border: 1px solid rgba(128,128,128,.35); background: Canvas; color: CanvasText; color-scheme: light dark;
-      box-shadow: 0 8px 28px rgba(0,0,0,.35); font: 14px/1.35 "Google Sans Flex", "Google Sans", Roboto, sans-serif; }
-    body.dark-theme .gdm-panel { color-scheme: dark; }
-    body.light-theme .gdm-panel { color-scheme: light; }
-    .gdm-panel section + section { margin-top: 14px; }
-    .gdm-panel h2 { margin: 0 4px 6px; font-size: 13px; font-weight: 500; opacity: .7; }
-    .gdm-panel p { margin: 6px 4px 0; font-size: 12px; opacity: .6; }
-    .gdm-line { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding-left: 4px; font-size: 13px; }
-    .gdm-line span { opacity: .7; }
-    .gdm-segments { display: flex; flex-wrap: wrap; gap: 2px; border: 1px solid rgba(128,128,128,.4); border-radius: 16px; padding: 2px; }
-    .gdm-panel .gdm-segments button { flex: 1; font: inherit; font-size: 13px; color: inherit; background: none; border: 0; cursor: pointer;
-      padding: 6px 10px; border-radius: 14px; white-space: nowrap; }
-    .gdm-panel .gdm-segments button:hover { background: rgba(128,128,128,.2); }
-    .gdm-panel .gdm-segments button[aria-pressed="true"] { background: #1a73e8; color: #fff; }
+    .gdm-open { border: 0; padding: 0; margin: 0 -6px 0 0; position: relative; z-index: 1; background: none; color: inherit;
+      opacity: .55; cursor: pointer; width: 32px; height: 32px; border-radius: 50%; align-self: center; flex: none;
+      display: grid; place-items: center; transition: opacity .15s, background-color .15s; }
+    .gdm-open:hover, .gdm-open:focus-visible { opacity: 1; background: var(--gdm-hover); outline: none; }
+    .gdm-open svg { transition: transform .3s; }
+    .gdm-open:hover svg { transform: rotate(45deg); }
+
+    /* Colours taken from Gemini's own menu, dark by default with a light variant. */
+    :root { --gdm-bg: #1f1f1f; --gdm-fg: #e3e3e3; --gdm-muted: rgba(255,255,255,.55); --gdm-hover: rgba(255,255,255,.08);
+      --gdm-on: #333537; --gdm-line: rgba(255,255,255,.1); --gdm-accent: #a8c7fa; }
+    body.light-theme { --gdm-bg: #fff; --gdm-fg: #1f1f1f; --gdm-muted: rgba(0,0,0,.55); --gdm-hover: rgba(0,0,0,.06);
+      --gdm-on: #e3e3e3; --gdm-line: rgba(0,0,0,.1); --gdm-accent: #0b57d0; }
+
+    .gdm-panel { box-sizing: border-box; width: 288px; max-width: calc(100vw - 16px); overflow: auto; padding: 8px; border: 0; border-radius: 20px;
+      background: var(--gdm-bg); color: var(--gdm-fg); box-shadow: 0 0 20px rgba(0,0,0,.28);
+      font: 13px/17px "Google Sans Flex", "Google Sans", Roboto, sans-serif; }
+    .gdm-panel:popover-open { animation: gdm-in .14s ease-out; }
+    @keyframes gdm-in { from { opacity: 0; transform: translateY(4px) scale(.98); } }
+    .gdm-title { padding: 8px 12px 4px; font-weight: 500; font-size: 14px; }
+    .gdm-panel h2 { margin: 0; padding: 8px 12px 4px; font: inherit; font-size: 12px; color: var(--gdm-muted); }
+    .gdm-panel p { margin: 0; padding: 6px 12px 4px; font-size: 12px; color: var(--gdm-muted); }
+    .gdm-panel hr { border: 0; border-top: 1px solid var(--gdm-line); margin: 6px 4px; }
+    .gdm-panel button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+    .gdm-panel button:focus-visible { outline: 2px solid var(--gdm-accent); outline-offset: -2px; }
+
+    /* Model rows, laid out like Gemini's menu items. */
+    .gdm-list { display: flex; flex-direction: column; }
+    .gdm-list button { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; text-align: left; }
+    .gdm-list button:hover { background: var(--gdm-hover); }
+    .gdm-list svg { flex: none; visibility: hidden; color: var(--gdm-accent); }
+    .gdm-list button[aria-pressed="true"] svg { visibility: visible; }
+    .gdm-name small { display: block; font-size: 13px; color: var(--gdm-muted); }
+
+    /* Thinking levels, as pills like Gemini's Chat / Task switch. */
+    .gdm-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 4px 4px 40px; }
+    .gdm-line > span { color: var(--gdm-muted); }
+    .gdm-pills { display: flex; gap: 2px; }
+    .gdm-pills button { padding: 5px 10px; border-radius: 9999px; }
+    .gdm-pills button:hover { background: var(--gdm-hover); }
+    .gdm-pills button[aria-pressed="true"] { background: var(--gdm-on); }
   `);
 
   let pending;
