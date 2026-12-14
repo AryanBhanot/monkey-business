@@ -5,7 +5,7 @@
 // @author      AryanBhanot
 // @icon        https://raw.githubusercontent.com/AryanBhanot/monkey-business/main/userscripts/play.google.com/icons/play-store-tweaks.png?v=0.10.0
 // @match       https://play.google.com/*
-// @version     0.20.0
+// @version     0.20.1
 // @license     MIT
 // @homepageURL https://github.com/AryanBhanot/monkey-business
 // @supportURL  https://github.com/AryanBhanot/monkey-business/issues
@@ -389,12 +389,13 @@ html[data-gpt-theme="dark"] .gpt-bar.gpt-float { background: #2d2f31; }
 html[data-gpt-theme="dark"] .gpt-gear:active { background: rgba(129,201,149,.2); }
 .gpt-secs { display: flex; flex-direction: column; }
 .gpt-secs > * { min-width: 0; }
-.gpt-sec { display: inline-flex; gap: 2px; margin-left: 8px; flex: none; align-self: center; }
+.gpt-sec { display: inline-flex; gap: 2px; margin-left: auto; padding-left: 8px; flex: none; align-self: center; }
+/* Section headings: line up with the title's first line, not the whole header row. */
+section > header .gpt-sec { align-self: flex-start; margin-top: -4px; }
 .gpt-rv > header { cursor: pointer; }
 .gpt-rv .gpt-sec { margin-left: auto; }
 .gpt-rv.gpt-rvfolded > :not(header), .gpt-rv.gpt-rvfolded > header > :not(:first-child) { display: none !important; }
 .gpt-rvfolded > header .gpt-fold svg { transform: rotate(-90deg); }
-.gpt-rvfolded { opacity: .75; }
 .gpt-sec button { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; min-width: 0; min-height: 0; margin: 0; padding: 0;
     border: 0; border-radius: 50%; background: none; color: #5f6368; cursor: pointer; }
 .gpt-sec button:hover, .gpt-sec button:focus-visible { background: rgba(60,64,67,.1); outline: none; }
