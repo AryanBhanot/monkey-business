@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Gemini Default Model
 // @namespace    https://github.com/AryanBhanot/monkey-business
-// @version      0.2.1
-// @description  Picks your preferred Gemini model on every new chat, with its own thinking level for each model.
+// @version      0.3.0
+// @description  Starts every new Gemini chat on your model and thinking level, with a separate default for Task mode.
 // @author       Aryan Bhanot
 // @license      MIT
 // @icon         https://www.gstatic.com/lamda/images/gemini_sparkle_4g_512_lt_f94943af3be039176192d.png
@@ -19,26 +19,33 @@
 // @downloadURL  https://raw.githubusercontent.com/AryanBhanot/monkey-business/main/userscripts/gemini.google.com/gemini-default-model.user.js
 // ==/UserScript==
 
+// How Gemini behaves (December 2026), which this script is built around:
+// - Chat and Task share one model selection. Task offers no Auto and no thinking levels.
+// - The thinking level is one setting for all models, not one per model. Auto has none.
+// - Clicking the picker quickly several times can open a "periodic table" view instead of
+//   the menu; its "List view" button brings the menu back.
 // Gemini enforces Trusted Types, so everything here is built with createElement, never innerHTML.
 (() => {
   'use strict';
 
   const KEY = 'config';
-  const config = Object.assign(
-    {
-      model: '', // mode id, '' = keep Gemini's
-      levels: {}, // mode id -> level name
-      catalog: [], // [{id, name, sub, locked, levels: null (not seen yet) | [names]}]
-    },
-    GM_getValue(KEY, {})
-  );
-  const save = () => GM_setValue(KEY, config);
-  // 0.2.0 could mistake Task mode's short menu for the whole lineup, so read the models again.
-  if (config.read !== 2) {
-    config.catalog = [];
-    config.read = 2;
-    save();
+  const blank = () => ({
+    chat: { model: '', level: '' }, // '' = leave it to Gemini
+    task: { model: '' },
+    models: { chat: [], task: [] }, // [{id, name, sub}] as each mode's menu last showed them
+    levels: [], // level names, as the menu last showed them
+    v: 3,
+  });
+  let config = GM_getValue(KEY, null);
+  if (!config || config.v !== 3) {
+    // 0.1 and 0.2 kept a level per model; carry over the default model and its level.
+    const old = config || {};
+    config = blank();
+    config.chat.model = old.model || '';
+    config.chat.level = (old.levels && old.levels[old.model]) || '';
   }
+  const save = () => GM_setValue(KEY, config);
+  save();
 
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -57,49 +64,57 @@
 
   const picker = () => $('[data-test-id="bard-mode-menu-button"]');
   const menu = () => $('[data-test-id="gem-mode-menu"]');
+  const tableView = () => $('.compact-picker');
   const modelItems = () => $$('gem-menu-item[data-mode-id]');
   const levelItems = () => $$('gem-menu-item[role="menuitemradio"]:not([data-mode-id])');
   const thinkingItem = () => $('gem-menu-item[value="thinking_level"]');
   const checked = (item) => item.getAttribute('aria-checked') === 'true';
-  const text = (item, sel) => item.querySelector(sel)?.textContent.trim() || '';
-  const selectedId = () => modelItems().find(checked)?.dataset.modeId;
+  const label = (item) => item.querySelector('.label')?.textContent.trim() || '';
+  const locked = (id) => id.startsWith('upsell_');
   // The Chat / Task switch, matched by position so it works in any language.
-  const taskMode = () => $$('button.gem-segmented-button-action[aria-pressed]')[1]?.getAttribute('aria-pressed') === 'true';
+  const modeButtons = () => $$('button.gem-segmented-button-action[aria-pressed]');
+  const mode = () => (modeButtons()[1]?.getAttribute('aria-pressed') === 'true' ? 'task' : 'chat');
 
   async function openMenu() {
-    if (menu()) return;
-    picker().click();
+    if (!menu() && !tableView()) picker().click();
+    await until(() => menu() || tableView());
+    if (tableView()) {
+      tableView().querySelector('.list-view-btn')?.click();
+      await until(menu);
+    }
     await until(() => modelItems().length);
   }
 
   async function closeMenu() {
-    if (!menu()) return;
+    if (!menu() && !tableView()) return;
     picker().click();
-    await until(() => !menu());
+    await until(() => !menu() && !tableView());
   }
 
   async function openLevels() {
-    const item = thinkingItem();
-    if (!item) return [];
-    if (!levelItems().length) item.click();
+    if (!thinkingItem()) return [];
+    if (!levelItems().length) thinkingItem().click();
     return until(() => levelItems().length && levelItems());
   }
 
-  async function selectModel(id) {
-    await openMenu();
-    const item = modelItems().find((i) => i.dataset.modeId === id);
-    if (!item || checked(item)) return;
-    item.click();
-    await until(() => !menu());
-    await sleep(300);
-  }
-
-  async function selectLevel(name) {
-    await openMenu();
-    const item = (await openLevels()).find((i) => text(i, '.label') === name);
-    if (item && !checked(item)) {
-      item.click();
-      await sleep(200);
+  // Remember what the open menu offers, so the settings list exactly your models.
+  function learn() {
+    const items = modelItems();
+    if (!items.length) return;
+    const models = items
+      .filter((i) => !locked(i.dataset.modeId))
+      .map((i) => ({ id: i.dataset.modeId, name: label(i), sub: i.querySelector('.sublabel')?.textContent.trim() || '' }));
+    const levels = levelItems().map(label);
+    const which = mode();
+    let dirty = JSON.stringify(models) !== JSON.stringify(config.models[which]);
+    if (dirty) config.models[which] = models;
+    if (levels.length && JSON.stringify(levels) !== JSON.stringify(config.levels)) {
+      config.levels = levels;
+      dirty = true;
+    }
+    if (dirty) {
+      save();
+      if (panel.matches(':popover-open')) render();
     }
   }
 
@@ -130,76 +145,37 @@
     return queue;
   }
 
-  const levelFor = (id) => config.levels[id] || '';
-
+  // Put the current mode on its defaults, touching only what differs.
   const applyDefaults = () =>
     run(async () => {
-      if (!config.model && !Object.values(config.levels).some(Boolean)) return;
+      const which = mode();
+      const want = config[which];
+      if (!want.model && !want.level) return;
       await openMenu();
       learn();
-      if (config.model) await selectModel(config.model);
-      await openMenu();
-      const level = levelFor(selectedId());
-      if (level) await selectLevel(level);
-    });
-
-  // ---------- learning what the menu offers ----------
-
-  // Remember models and levels from whatever the open menu shows, so the settings
-  // follow your plan and pick up new models without a script update.
-  function learn() {
-    const items = modelItems();
-    if (!items.length) return;
-    // Task mode offers only some models and no thinking levels, so learn nothing from it.
-    // An old Task chat has no switch to tell by, but its menu is shorter than what we know.
-    if (taskMode() || (!thinkingItem() && items.length < config.catalog.length)) return;
-    const old = config.catalog;
-    const catalog = items.map((item) => {
-      const id = item.dataset.modeId;
-      const name = text(item, '.label');
-      const before = old.find((m) => m.id === id) || old.find((m) => m.name === name);
-      // Google changes ids when a model is replaced; carry your choices over by name.
-      if (before && before.id !== id) {
-        if (config.model === before.id) config.model = id;
-        if (before.id in config.levels) config.levels[id] = config.levels[before.id];
-        delete config.levels[before.id];
+      const item = modelItems().find((i) => i.dataset.modeId === want.model);
+      if (item && !checked(item)) {
+        item.click();
+        await until(() => !menu());
+        await sleep(250);
+        await openMenu();
       }
-      return {
-        id,
-        name,
-        sub: text(item, '.sublabel'),
-        locked: id.startsWith('upsell_') || !!item.querySelector('[fonticon="lock"]'),
-        levels: before?.levels ?? null,
-      };
+      if (which === 'chat' && want.level) {
+        const level = (await openLevels()).find((i) => label(i) === want.level);
+        learn();
+        if (level && !checked(level)) {
+          level.click();
+          await sleep(200);
+        }
+      }
     });
-    const current = catalog.find((m) => m.id === selectedId());
-    if (current) {
-      const levels = levelItems().map((i) => text(i, '.label'));
-      if (levels.length) current.levels = levels;
-      else if (!thinkingItem()) current.levels = [];
-    }
-    if (JSON.stringify(catalog) !== JSON.stringify(old)) {
-      config.catalog = catalog;
-      save();
-    }
-  }
 
-  const unseen = (m) => !m.locked && !m.levels;
-
-  // Visit each model whose levels are not known yet, then go back to where you were.
-  const scan = () =>
+  // Fill in models and levels you have not seen yet, without changing anything.
+  const read = () =>
     run(async () => {
       await openMenu();
+      await openLevels().catch(() => {});
       learn();
-      const original = selectedId();
-      for (const { id } of config.catalog.filter(unseen)) {
-        await selectModel(id);
-        await openMenu();
-        await openLevels();
-        learn();
-        await closeMenu();
-      }
-      if (original) await selectModel(original);
     });
 
   // ---------- when to apply ----------
@@ -207,33 +183,27 @@
   const isNewChat = (path) => /^(\/u\/\d+)?\/(app|gem\/[^/]+)\/?$/.test(path);
 
   let timer;
-  function schedule() {
+  function schedule(delay = 900) {
     clearTimeout(timer);
-    // Gemini sets its own model shortly after a page appears, so wait for that first.
-    timer = setTimeout(applyDefaults, 900);
+    // Gemini sets its own model shortly after a page or mode appears, so wait for that first.
+    timer = setTimeout(() => isNewChat(location.pathname) && applyDefaults(), delay);
   }
 
   let path = location.pathname;
-  let task = taskMode();
-  function watchNavigation() {
-    // Switching between Chat and Task keeps the address, and Task may swap out your model.
-    if (location.pathname === path && taskMode() === task) return;
+  let current = mode();
+  function watch() {
+    if (location.pathname === path && mode() === current) return;
+    const modeChanged = mode() !== current;
     path = location.pathname;
-    task = taskMode();
-    if (isNewChat(path)) schedule();
+    current = mode();
+    // A new chat, or switching Chat/Task on one (which swaps Gemini's model).
+    if (isNewChat(path)) schedule(modeChanged ? 500 : 900);
   }
 
   document.addEventListener(
     'click',
     (event) => {
       if (!event.isTrusted) return;
-      // Switching model yourself brings that model's level with it.
-      const model = event.target.closest('gem-menu-item[data-mode-id]');
-      if (model) {
-        const id = model.dataset.modeId;
-        if (!taskMode() && levelFor(id) && !id.startsWith('upsell_')) setTimeout(() => run(() => selectLevel(levelFor(id))), 400);
-        return;
-      }
       // "New chat" while already on a new chat does not change the address.
       const link = event.target.closest('a[href]');
       if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && isNewChat(link.pathname) && link.pathname === location.pathname) schedule();
@@ -262,55 +232,79 @@
     return svg;
   }
 
-  // A small panel with everything one click away; it closes on Escape or a click outside.
-  const panel = el('div', { className: 'gdm-panel', popover: 'auto' });
+  // A small panel, everything one click away. Escape or a click outside closes it.
+  const panel = el('div', { className: 'gdm-panel', popover: 'manual' });
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-label', 'Default model settings');
-  // Keep Gemini's own keyboard shortcuts out of the panel.
-  panel.addEventListener('keydown', (e) => e.stopPropagation());
+  // Keep Gemini's own keyboard shortcuts and outside-click handlers away from the panel.
+  for (const type of ['keydown', 'pointerdown', 'mousedown', 'click']) panel.addEventListener(type, (e) => e.stopPropagation());
   let changed = false;
-  panel.addEventListener('toggle', (event) => {
-    if (event.newState !== 'closed') return;
-    panel.remove();
-    if (changed && isNewChat(location.pathname)) applyDefaults();
-    changed = false;
-  });
 
-  // A button that is either on or off; pressing the one that is on turns it off.
-  function choice(key, className, pressed, onClick, ...children) {
-    const button = el('button', { type: 'button', className }, ...children);
-    button.dataset.key = key;
-    button.setAttribute('aria-pressed', String(pressed));
-    button.addEventListener('click', () => {
-      onClick(pressed);
-      save();
-      changed = true;
-      render();
-      panel.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus();
-    });
-    return button;
+  function closeSettings() {
+    if (!panel.matches(':popover-open')) return;
+    panel.hidePopover();
+    panel.remove();
+    if (changed) schedule(100);
+    changed = false;
+  }
+  // A manual popover, so Gemini's own menus can't close it; outside clicks and Escape are handled here.
+  document.addEventListener(
+    'pointerdown',
+    (e) => panel.matches(':popover-open') && !panel.contains(e.target) && !e.target.closest?.('.gdm-open') && closeSettings(),
+    true
+  );
+  document.addEventListener('keydown', (e) => e.key === 'Escape' && closeSettings(), true);
+  panel.addEventListener('keydown', (e) => e.key === 'Escape' && closeSettings());
+
+  // A row of buttons where at most one is on; pressing the one that is on turns it off.
+  function segments(className, options, value, set) {
+    return el(
+      'div',
+      { className: `gdm-segments ${className}` },
+      ...options.map(([key, text, title]) => {
+        const button = el('button', { type: 'button', textContent: text, title: title || '' });
+        button.dataset.key = key;
+        button.setAttribute('aria-pressed', String(value === key));
+        button.addEventListener('click', () => {
+          set(value === key ? '' : key);
+          save();
+          changed = true;
+          render();
+          panel.querySelector(`.${className} [data-key="${CSS.escape(key)}"]`)?.focus();
+        });
+        return button;
+      })
+    );
   }
 
+  const section = (title, ...rows) => el('section', {}, el('h2', { textContent: title }), ...rows);
+  const note = (text) => el('p', { textContent: text });
+
   function render() {
-    const rows = config.catalog
-      .filter((m) => !m.locked)
-      .map((m) => {
-        const name = choice(
-          m.id,
-          'gdm-model',
-          config.model === m.id,
-          (on) => (config.model = on ? '' : m.id),
-          el('span', {}, m.name, el('small', { textContent: m.sub }))
-        );
-        const levels = (m.levels || []).map((level) =>
-          choice(`${m.id}/${level}`, 'gdm-level', levelFor(m.id) === level, (on) => (config.levels[m.id] = on ? '' : level), level)
-        );
-        return el('div', { className: 'gdm-row' }, name, levels.length ? el('div', { className: 'gdm-segments' }, ...levels) : '');
-      });
+    const { chat, task } = config;
+    const chatModels = config.models.chat;
+    const taskModels = config.models.task;
+    // Auto picks its own thinking, so a level applies only when the default isn't Auto.
+    const chatPick = chatModels.find((m) => m.id === chat.model);
+    const autoPicked = chatPick && /^auto$/i.test(chatPick.name);
     panel.replaceChildren(
-      el('h2', { textContent: 'New chats start with' }),
-      ...(rows.length ? rows : [el('p', { textContent: 'Switch to Chat and open this again to read your models.' })]),
-      el('p', { textContent: "Pick a model and its thinking levels. Click a choice again to leave it to Gemini." })
+      section(
+        'Chat',
+        chatModels.length
+          ? segments('gdm-chat', chatModels.map((m) => [m.id, m.name, m.sub]), chat.model, (v) => (chat.model = v))
+          : note('Open the model menu in Chat once to list your models.'),
+        config.levels.length && !autoPicked
+          ? el('div', { className: 'gdm-line' }, el('span', { textContent: 'Thinking' }), segments('gdm-level', config.levels.map((l) => [l, l]), chat.level, (v) => (chat.level = v)))
+          : ''
+      ),
+      section(
+        'Task',
+        taskModels.length
+          ? segments('gdm-task', taskModels.map((m) => [m.id, m.name, m.sub]), task.model, (v) => (task.model = v))
+          : note('Switch to Task once to list its models.'),
+        note('Task mode has no thinking levels in Gemini.')
+      ),
+      note('New chats start like this. Click a choice again to leave it to Gemini.')
     );
   }
 
@@ -331,21 +325,15 @@
     });
   }
 
-  let opening = false;
-  async function openSettings() {
-    if (opening || panel.matches(':popover-open')) return;
-    opening = true;
-    // Models that have not been looked at yet (first run, or Google added one).
-    if (!taskMode() && (!config.catalog.length || config.catalog.some(unseen))) {
-      $('.gdm-open')?.classList.add('gdm-reading');
-      await scan();
-      $('.gdm-open')?.classList.remove('gdm-reading');
-    }
+  function openSettings() {
+    if (panel.matches(':popover-open')) return;
     render();
     document.body.append(panel);
     panel.showPopover();
     place();
-    opening = false;
+    panel.querySelector('button')?.focus();
+    // First run, or levels never seen: read this mode's menu quietly and fill the panel in.
+    if (!config.models[mode()].length || !config.levels.length) read();
   }
 
   GM_registerMenuCommand('Default model settings', openSettings);
@@ -355,13 +343,10 @@
     if (!switcher || switcher.parentElement.querySelector('.gdm-open')) return;
     const button = el('button', { type: 'button', className: 'gdm-open', title: 'Default model settings' }, gearIcon());
     button.setAttribute('aria-label', 'Default model settings');
-    // Pressing the gear closes an open panel by itself; don't reopen it straight away.
-    let wasOpen = false;
-    button.addEventListener('pointerdown', () => (wasOpen = panel.matches(':popover-open')));
-    button.addEventListener('click', () => {
-      if (wasOpen) panel.matches(':popover-open') && panel.hidePopover();
+    button.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (panel.matches(':popover-open')) closeSettings();
       else openSettings();
-      wasOpen = false;
     });
     switcher.before(button);
   }
@@ -373,27 +358,21 @@
       opacity: .6; cursor: pointer; width: 28px; height: 28px; border-radius: 50%; align-self: center; flex: none;
       display: grid; place-items: center; }
     .gdm-open:hover, .gdm-open:focus-visible { opacity: 1; background: rgba(128,128,128,.2); }
-    .gdm-reading svg { animation: gdm-spin 1s linear infinite; }
-    @keyframes gdm-spin { to { transform: rotate(360deg); } }
-    .gdm-panel { box-sizing: border-box; width: min(400px, calc(100vw - 16px)); overflow: auto; padding: 14px; border-radius: 20px;
+    .gdm-panel { box-sizing: border-box; width: min(380px, calc(100vw - 16px)); overflow: auto; padding: 14px; border-radius: 20px;
       border: 1px solid rgba(128,128,128,.35); background: Canvas; color: CanvasText; color-scheme: light dark;
       box-shadow: 0 8px 28px rgba(0,0,0,.35); font: 14px/1.35 "Google Sans Flex", "Google Sans", Roboto, sans-serif; }
     body.dark-theme .gdm-panel { color-scheme: dark; }
     body.light-theme .gdm-panel { color-scheme: light; }
-    .gdm-panel h2 { margin: 0 8px 6px; font-size: 13px; font-weight: 500; opacity: .7; }
-    .gdm-panel p { margin: 8px 8px 0; font-size: 12px; opacity: .6; }
-    .gdm-panel button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
-    .gdm-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .gdm-panel .gdm-model { display: flex; align-items: center; gap: 10px; flex: 1; text-align: left; padding: 7px 8px; border-radius: 12px; }
-    .gdm-model::before { content: ""; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; flex: none;
-      border: 2px solid rgba(128,128,128,.7); }
-    .gdm-model[aria-pressed="true"]::before { border: 4px solid #4c8df6; }
-    .gdm-model:hover { background: rgba(128,128,128,.14); }
-    .gdm-model small { display: block; font-size: 12px; opacity: .6; }
-    .gdm-segments { display: flex; flex: none; border: 1px solid rgba(128,128,128,.4); border-radius: 999px; padding: 2px; }
-    .gdm-panel .gdm-level { padding: 4px 10px; border-radius: 999px; font-size: 12px; }
-    .gdm-level:hover { background: rgba(128,128,128,.2); }
-    .gdm-panel .gdm-level[aria-pressed="true"] { background: #1a73e8; color: #fff; }
+    .gdm-panel section + section { margin-top: 14px; }
+    .gdm-panel h2 { margin: 0 4px 6px; font-size: 13px; font-weight: 500; opacity: .7; }
+    .gdm-panel p { margin: 6px 4px 0; font-size: 12px; opacity: .6; }
+    .gdm-line { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding-left: 4px; font-size: 13px; }
+    .gdm-line span { opacity: .7; }
+    .gdm-segments { display: flex; flex-wrap: wrap; gap: 2px; border: 1px solid rgba(128,128,128,.4); border-radius: 16px; padding: 2px; }
+    .gdm-panel .gdm-segments button { flex: 1; font: inherit; font-size: 13px; color: inherit; background: none; border: 0; cursor: pointer;
+      padding: 6px 10px; border-radius: 14px; white-space: nowrap; }
+    .gdm-panel .gdm-segments button:hover { background: rgba(128,128,128,.2); }
+    .gdm-panel .gdm-segments button[aria-pressed="true"] { background: #1a73e8; color: #fff; }
   `);
 
   let pending;
@@ -402,10 +381,11 @@
     pending = setTimeout(() => {
       pending = 0;
       addButton();
-      watchNavigation();
+      watch();
+      // Learn from menus you open yourself too.
       if (!busy && menu()) learn();
     }, 200);
-  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-pressed'] });
+  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-pressed', 'aria-checked'] });
 
   addButton();
   if (isNewChat(path)) schedule();

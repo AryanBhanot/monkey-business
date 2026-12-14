@@ -1,4 +1,7 @@
 // Fake userscript manager and fake Gemini picker for mock.html.
+// Copies how Gemini behaved in December 2026: one model shared by Chat and Task, one thinking
+// level for all models, no Auto or levels in Task, and a "periodic table" view that can open
+// instead of the menu (set mock.table = true to make the next open show it).
 window.GM_getValue = (key, fallback) => JSON.parse(localStorage.getItem(key)) ?? fallback;
 window.GM_setValue = (key, value) => localStorage.setItem(key, JSON.stringify(value));
 window.GM_addStyle = (css) => {
@@ -9,18 +12,19 @@ window.GM_addStyle = (css) => {
 window.GM_registerMenuCommand = () => {};
 
 const MODELS = [
-  ['auto', 'Auto', 'Adapts to your needs', false],
-  ['hyd', 'Everyday help', '4 Hydrogen', true],
-  ['neon', 'Deeper analysis', '4 Neon', true],
-  ['upsell_ULTRA', 'Code and complex work', '4 Carbon', true],
+  ['auto', 'Auto', 'Adapts to your needs'],
+  ['hyd', 'Everyday help', '4 Hydrogen'],
+  ['neon', 'Deeper analysis', '4 Neon'],
+  ['upsell_ULTRA', 'Code and complex work', '4 Carbon'],
 ];
-const state = { model: 'neon', level: { hyd: 'Low', neon: 'Low' }, log: [] };
+const state = { model: 'neon', chatModel: 'neon', level: 'Low', task: false, table: false, log: [] };
 window.mock = state;
 
 history.replaceState(null, '', '/app');
 
 const button = document.querySelector('[data-test-id="bard-mode-menu-button"]');
-const paint = () => (button.textContent = `${state.model} / ${state.level[state.model] || '-'}`);
+const hasLevels = () => !state.task && state.model !== 'auto';
+const paint = () => (button.textContent = state.model + (hasLevels() ? ` / ${state.level}` : ''));
 let overlay;
 const close = () => {
   overlay?.remove();
@@ -45,23 +49,43 @@ function item(label, sub, isChecked, attrs, onClick) {
   return node;
 }
 
-function open() {
+function openTable() {
+  overlay = document.createElement('div');
+  overlay.className = 'cdk-overlay-container';
+  const table = document.createElement('div');
+  table.className = 'compact-picker';
+  const list = document.createElement('button');
+  list.className = 'list-view-btn';
+  list.textContent = 'List view';
+  list.addEventListener('click', () => {
+    state.log.push('list view');
+    state.table = false;
+    close();
+    setTimeout(openMenu, 50);
+  });
+  table.append('The periodic table of Gemini ', list);
+  overlay.append(table);
+  document.body.append(overlay);
+}
+
+function openMenu() {
   overlay = document.createElement('div');
   overlay.className = 'cdk-overlay-container';
   const menu = document.createElement('div');
   menu.dataset.testId = 'gem-mode-menu';
-  // Task mode offers fewer models and no thinking levels.
   for (const [id, label, sub] of MODELS.filter((m) => !state.task || m[0] !== 'auto')) {
     menu.append(
       item(label, sub, state.model === id, { role: 'menuitemradio', 'data-mode-id': id }, () => {
         state.log.push(`model ${id}`);
-        if (!id.startsWith('upsell_')) state.model = id;
+        if (!id.startsWith('upsell_')) {
+          state.model = state.chatModel = id;
+        }
         paint();
         setTimeout(close, 30);
       })
     );
   }
-  if (!state.task && MODELS.find((m) => m[0] === state.model)[3]) {
+  if (hasLevels()) {
     let shown = false;
     menu.append(
       item('Thinking level', '', false, { role: 'menuitem', value: 'thinking_level' }, () => {
@@ -70,9 +94,9 @@ function open() {
         setTimeout(() => {
           for (const level of ['Low', 'Medium', 'High']) {
             menu.append(
-              item(level, '', state.level[state.model] === level, { role: 'menuitemradio' }, () => {
-                state.log.push(`level ${state.model} ${level}`);
-                state.level[state.model] = level;
+              item(level, '', state.level === level, { role: 'menuitemradio' }, () => {
+                state.log.push(`level ${level}`);
+                state.level = level;
                 paint();
                 setTimeout(close, 30);
               })
@@ -86,14 +110,16 @@ function open() {
   document.body.append(overlay);
 }
 
-button.addEventListener('click', () => (overlay ? close() : setTimeout(open, 50)));
+button.addEventListener('click', () => (overlay ? close() : setTimeout(state.table ? openTable : openMenu, 50)));
 
 const modes = [...document.querySelectorAll('.gem-segmented-button-action')];
 modes.forEach((mode, index) =>
   mode.addEventListener('click', () => {
     state.task = index === 1;
     modes.forEach((m, i) => m.setAttribute('aria-pressed', String(i === index)));
+    // Task has no Auto, so it falls back to Hydrogen; Chat gets Auto back afterwards.
     if (state.task && state.model === 'auto') state.model = 'hyd';
+    if (!state.task) state.model = state.chatModel;
     paint();
   })
 );
@@ -103,7 +129,7 @@ for (const link of document.querySelectorAll('a')) {
   link.addEventListener('click', (e) => {
     e.preventDefault();
     history.pushState(null, '', link.getAttribute('href'));
-    state.model = 'neon';
+    state.model = state.chatModel = 'neon';
     paint();
     document.body.append(document.createElement('i')); // nudge observers, as a re-render would
   });

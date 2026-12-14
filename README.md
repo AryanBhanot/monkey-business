@@ -16,7 +16,7 @@ A collection of browser userscripts for [Violentmonkey](https://violentmonkey.gi
 
 | Script | Description | Install |
 | --- | --- | --- |
-| <img src="https://www.gstatic.com/lamda/images/gemini_sparkle_4g_512_lt_f94943af3be039176192d.png" width="32" alt=""> Default Model | Selects your model on every new chat and sets a thinking level for each model. The gear next to the model picker opens a small panel: click a model to make it the default, and click a level beside any model to set it (click again to leave it to Gemini). Models and levels are read from Gemini's own menu. | [Install](https://raw.githubusercontent.com/AryanBhanot/monkey-business/main/userscripts/gemini.google.com/gemini-default-model.user.js) |
+| <img src="https://www.gstatic.com/lamda/images/gemini_sparkle_4g_512_lt_f94943af3be039176192d.png" width="32" alt=""> Default Model | Starts every new chat on your model and thinking level, with a separate default model for Task mode (Gemini offers no thinking levels there). The gear next to the model picker opens a small panel of one-click buttons; click a choice again to leave it to Gemini. Models and levels are read from Gemini's own menu. | [Install](https://raw.githubusercontent.com/AryanBhanot/monkey-business/main/userscripts/gemini.google.com/gemini-default-model.user.js) |
 
 ### play.google.com
 
