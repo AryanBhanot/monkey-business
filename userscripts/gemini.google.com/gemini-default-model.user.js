@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gemini Default Model
 // @namespace    https://github.com/AryanBhanot/monkey-business
-// @version      0.2.0
+// @version      0.2.1
 // @description  Picks your preferred Gemini model on every new chat, with its own thinking level for each model.
 // @author       Aryan Bhanot
 // @license      MIT
@@ -33,6 +33,12 @@
     GM_getValue(KEY, {})
   );
   const save = () => GM_setValue(KEY, config);
+  // 0.2.0 could mistake Task mode's short menu for the whole lineup, so read the models again.
+  if (config.read !== 2) {
+    config.catalog = [];
+    config.read = 2;
+    save();
+  }
 
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -57,6 +63,8 @@
   const checked = (item) => item.getAttribute('aria-checked') === 'true';
   const text = (item, sel) => item.querySelector(sel)?.textContent.trim() || '';
   const selectedId = () => modelItems().find(checked)?.dataset.modeId;
+  // The Chat / Task switch, matched by position so it works in any language.
+  const taskMode = () => $$('button.gem-segmented-button-action[aria-pressed]')[1]?.getAttribute('aria-pressed') === 'true';
 
   async function openMenu() {
     if (menu()) return;
@@ -142,6 +150,9 @@
   function learn() {
     const items = modelItems();
     if (!items.length) return;
+    // Task mode offers only some models and no thinking levels, so learn nothing from it.
+    // An old Task chat has no switch to tell by, but its menu is shorter than what we know.
+    if (taskMode() || (!thinkingItem() && items.length < config.catalog.length)) return;
     const old = config.catalog;
     const catalog = items.map((item) => {
       const id = item.dataset.modeId;
@@ -203,9 +214,12 @@
   }
 
   let path = location.pathname;
+  let task = taskMode();
   function watchNavigation() {
-    if (location.pathname === path) return;
+    // Switching between Chat and Task keeps the address, and Task may swap out your model.
+    if (location.pathname === path && taskMode() === task) return;
     path = location.pathname;
+    task = taskMode();
     if (isNewChat(path)) schedule();
   }
 
@@ -217,7 +231,7 @@
       const model = event.target.closest('gem-menu-item[data-mode-id]');
       if (model) {
         const id = model.dataset.modeId;
-        if (levelFor(id) && !id.startsWith('upsell_')) setTimeout(() => run(() => selectLevel(levelFor(id))), 400);
+        if (!taskMode() && levelFor(id) && !id.startsWith('upsell_')) setTimeout(() => run(() => selectLevel(levelFor(id))), 400);
         return;
       }
       // "New chat" while already on a new chat does not change the address.
@@ -295,7 +309,7 @@
       });
     panel.replaceChildren(
       el('h2', { textContent: 'New chats start with' }),
-      ...rows,
+      ...(rows.length ? rows : [el('p', { textContent: 'Switch to Chat and open this again to read your models.' })]),
       el('p', { textContent: "Pick a model and its thinking levels. Click a choice again to leave it to Gemini." })
     );
   }
@@ -322,7 +336,7 @@
     if (opening || panel.matches(':popover-open')) return;
     opening = true;
     // Models that have not been looked at yet (first run, or Google added one).
-    if (!config.catalog.length || config.catalog.some(unseen)) {
+    if (!taskMode() && (!config.catalog.length || config.catalog.some(unseen))) {
       $('.gdm-open')?.classList.add('gdm-reading');
       await scan();
       $('.gdm-open')?.classList.remove('gdm-reading');
@@ -391,7 +405,7 @@
       watchNavigation();
       if (!busy && menu()) learn();
     }, 200);
-  }).observe(document.body, { childList: true, subtree: true });
+  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-pressed'] });
 
   addButton();
   if (isNewChat(path)) schedule();

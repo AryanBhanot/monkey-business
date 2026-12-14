@@ -50,7 +50,8 @@ function open() {
   overlay.className = 'cdk-overlay-container';
   const menu = document.createElement('div');
   menu.dataset.testId = 'gem-mode-menu';
-  for (const [id, label, sub] of MODELS) {
+  // Task mode offers fewer models and no thinking levels.
+  for (const [id, label, sub] of MODELS.filter((m) => !state.task || m[0] !== 'auto')) {
     menu.append(
       item(label, sub, state.model === id, { role: 'menuitemradio', 'data-mode-id': id }, () => {
         state.log.push(`model ${id}`);
@@ -60,7 +61,7 @@ function open() {
       })
     );
   }
-  if (MODELS.find((m) => m[0] === state.model)[3]) {
+  if (!state.task && MODELS.find((m) => m[0] === state.model)[3]) {
     let shown = false;
     menu.append(
       item('Thinking level', '', false, { role: 'menuitem', value: 'thinking_level' }, () => {
@@ -86,6 +87,16 @@ function open() {
 }
 
 button.addEventListener('click', () => (overlay ? close() : setTimeout(open, 50)));
+
+const modes = [...document.querySelectorAll('.gem-segmented-button-action')];
+modes.forEach((mode, index) =>
+  mode.addEventListener('click', () => {
+    state.task = index === 1;
+    modes.forEach((m, i) => m.setAttribute('aria-pressed', String(i === index)));
+    if (state.task && state.model === 'auto') state.model = 'hyd';
+    paint();
+  })
+);
 
 // Real Gemini is a single-page app: links change the address without reloading.
 for (const link of document.querySelectorAll('a')) {
