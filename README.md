@@ -7,22 +7,22 @@ A collection of browser userscripts for [Violentmonkey](https://violentmonkey.gi
 ### xkcd.com
 
 | Script | Description | Install |
-| --- | --- | --- |
-| <img src="userscripts/xkcd.com/icons/fit-to-screen.png" width="32" alt=""> Fit to Screen | Slim header and a comic scaled to fill the window. Press `C` to toggle. | [Install](https://greasyfork.org/en/scripts/601918-xkcd-fit-to-screen) |
-| <img src="userscripts/xkcd.com/icons/instant-navigation.png" width="32" alt=""> Instant Navigation | Prefetches neighbouring comics and switches between them without a page reload. | [Install](https://greasyfork.org/en/scripts/601920-xkcd-instant-navigation) |
-| <img src="userscripts/xkcd.com/icons/keyboard-shortcuts.png" width="32" alt=""> Keyboard Shortcuts | Arrows or `A`/`D`, `Home`/`End`, `R` random, `T` alt text, `I` info, `E` Explain xkcd (also an Explain button next to Random), `H` help. | [Install](https://greasyfork.org/en/scripts/601921-xkcd-keyboard-shortcuts) |
+| :---: | --- | --- |
+| <img src="userscripts/xkcd.com/icons/fit-to-screen.png" width="32" alt=""><br>Fit to Screen | Slim header and a comic scaled to fill the window. Press `C` to toggle. | [Install](https://greasyfork.org/en/scripts/601918-xkcd-fit-to-screen) |
+| <img src="userscripts/xkcd.com/icons/instant-navigation.png" width="32" alt=""><br>Instant Navigation | Prefetches neighbouring comics and switches between them without a page reload. | [Install](https://greasyfork.org/en/scripts/601920-xkcd-instant-navigation) |
+| <img src="userscripts/xkcd.com/icons/keyboard-shortcuts.png" width="32" alt=""><br>Keyboard Shortcuts | Arrows or `A`/`D`, `Home`/`End`, `R` random, `T` alt text, `I` info, `E` Explain xkcd (also an Explain button next to Random), `H` help. | [Install](https://greasyfork.org/en/scripts/601921-xkcd-keyboard-shortcuts) |
 
 ### gemini.google.com
 
 | Script | Description | Install |
-| --- | --- | --- |
-| <img src="https://www.gstatic.com/lamda/images/gemini_sparkle_4g_512_lt_f94943af3be039176192d.png" width="32" alt=""> Default Model | Starts every new chat on your chosen model and thinking level, with a separate default for Task mode. Set it from the gear next to the model picker. | [Install](https://raw.githubusercontent.com/AryanBhanot/monkey-business/main/userscripts/gemini.google.com/gemini-default-model.user.js) 
+| :---: | --- | --- |
+| <img src="https://www.gstatic.com/lamda/images/gemini_sparkle_4g_512_lt_f94943af3be039176192d.png" width="32" alt=""><br>Default Model | Starts every new chat on your chosen model and thinking level, with a separate default for Task mode. Set it from the gear next to the model picker. | [Install](https://raw.githubusercontent.com/AryanBhanot/monkey-business/main/userscripts/gemini.google.com/gemini-default-model.user.js) |
 
 ### play.google.com
 
 | Script | Description | Install |
-| --- | --- | --- |
-| <img src="userscripts/play.google.com/icons/play-store-tweaks.png" width="32" alt=""> Play Store Tweaks | Extra buttons next to Install (Beta, Copy, APKMirror and more, plus a language/country switcher), all reorderable and hideable. Also foldable, reorderable page sections, foldable reviews, and direct links instead of Google redirects. | [Install](https://raw.githubusercontent.com/AryanBhanot/monkey-business/main/userscripts/play.google.com/play-store-tweaks.user.js) 
+| :---: | --- | --- |
+| <img src="userscripts/play.google.com/icons/play-store-tweaks.png" width="32" alt=""><br>Play Store Tweaks | Extra buttons next to Install (Beta, Copy, APKMirror and more, plus a language/country switcher), all reorderable and hideable. Also foldable, reorderable page sections, foldable reviews, and direct links instead of Google redirects. | [Install](https://raw.githubusercontent.com/AryanBhanot/monkey-business/main/userscripts/play.google.com/play-store-tweaks.user.js) |
 
 The three xkcd scripts are designed to work together but each runs on its own.
 
