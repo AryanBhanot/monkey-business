@@ -22,7 +22,7 @@ A collection of browser userscripts for [Violentmonkey](https://violentmonkey.gi
 
 | Script | Description | Install |
 | --- | --- | --- |
-| <img src="userscripts/play.google.com/icons/play-store-tweaks.png" width="32" alt=""> Play Store Tweaks | Extra buttons next to Install (Beta, Copy, APKMirror and more, plus a language/country switcher), all reorderable and hideable. Also foldable, reorderable page sections and direct links instead of Google redirects. | [Install](https://raw.githubusercontent.com/AryanBhanot/monkey-business/main/userscripts/play.google.com/play-store-tweaks.user.js) 
+| <img src="userscripts/play.google.com/icons/play-store-tweaks.png" width="32" alt=""> Play Store Tweaks | Extra buttons next to Install (Beta, Copy, APKMirror and more, plus a language/country switcher), all reorderable and hideable. Also foldable, reorderable page sections, foldable reviews, and direct links instead of Google redirects. | [Install](https://raw.githubusercontent.com/AryanBhanot/monkey-business/main/userscripts/play.google.com/play-store-tweaks.user.js) 
 
 The three xkcd scripts are designed to work together but each runs on its own.
 

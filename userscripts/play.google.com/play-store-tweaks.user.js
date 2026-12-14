@@ -5,7 +5,7 @@
 // @author      AryanBhanot
 // @icon        https://raw.githubusercontent.com/AryanBhanot/monkey-business/main/userscripts/play.google.com/icons/play-store-tweaks.png?v=0.10.0
 // @match       https://play.google.com/*
-// @version     0.19.0
+// @version     0.20.0
 // @license     MIT
 // @homepageURL https://github.com/AryanBhanot/monkey-business
 // @supportURL  https://github.com/AryanBhanot/monkey-business/issues
@@ -389,10 +389,13 @@ html[data-gpt-theme="dark"] .gpt-bar.gpt-float { background: #2d2f31; }
 html[data-gpt-theme="dark"] .gpt-gear:active { background: rgba(129,201,149,.2); }
 .gpt-secs { display: flex; flex-direction: column; }
 .gpt-secs > * { min-width: 0; }
-.gpt-sec { display: inline-flex; gap: 2px; margin-left: auto; flex: none; align-self: center; }
-section > header:has(> .gpt-sec) { display: flex; align-items: center; }
-section > header:has(> .gpt-sec) > :first-child { flex: 1; min-width: 0; }
-.gpt-sec button { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-width: 0; min-height: 0; margin: 0; padding: 0;
+.gpt-sec { display: inline-flex; gap: 2px; margin-left: 8px; flex: none; align-self: center; }
+.gpt-rv > header { cursor: pointer; }
+.gpt-rv .gpt-sec { margin-left: auto; }
+.gpt-rv.gpt-rvfolded > :not(header), .gpt-rv.gpt-rvfolded > header > :not(:first-child) { display: none !important; }
+.gpt-rvfolded > header .gpt-fold svg { transform: rotate(-90deg); }
+.gpt-rvfolded { opacity: .75; }
+.gpt-sec button { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; min-width: 0; min-height: 0; margin: 0; padding: 0;
     border: 0; border-radius: 50%; background: none; color: #5f6368; cursor: pointer; }
 .gpt-sec button:hover, .gpt-sec button:focus-visible { background: rgba(60,64,67,.1); outline: none; }
 .gpt-sec svg { width: 22px; height: 22px; fill: currentColor; transition: transform .15s; }
@@ -914,9 +917,51 @@ html[data-gpt-theme="dark"] .gpt-panel label:hover { background: rgba(129,201,14
             });
             const move = mk("gpt-move", ICON_DRAG, "Reorder sections");
             move.addEventListener("click", () => toggleSections(move));
-            header.append(box);
+            (header.firstElementChild || header).append(box);
         }
     }
+
+    // Each review folds to its name line, like a comment in a forum app: click its header
+    // (or the arrow). Remembered by review id while the tab is open, so Play re-rendering
+    // the list (or the same review in the "See all reviews" dialog) keeps it folded.
+    const foldedReviews = new Set();
+    function markReviews() {
+        for (const header of document.querySelectorAll("header[data-review-id]")) {
+            const rv = header.parentElement, id = header.getAttribute("data-review-id");
+            if (!rv || !id) continue;
+            rv.classList.add("gpt-rv");
+            rv.classList.toggle("gpt-rvfolded", foldedReviews.has(id));
+            const row = header.firstElementChild;
+            if (!row || row.querySelector(".gpt-sec")) continue;
+            const box = document.createElement("span");
+            box.className = "gpt-sec";
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "gpt-fold";
+            b.title = "Fold or unfold this review";
+            b.setAttribute("aria-label", b.title);
+            b.append(icon(ICON_FOLD));
+            box.append(b);
+            // Before Play's own menu (the last item in the row), which stays at the far end.
+            const menu = row.lastElementChild;
+            if (menu && menu !== row.firstElementChild) row.insertBefore(box, menu); else row.append(box);
+            b.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); toggleReview(id); });
+        }
+    }
+    function toggleReview(id) {
+        if (foldedReviews.has(id)) foldedReviews.delete(id); else foldedReviews.add(id);
+        for (const h of document.querySelectorAll("header[data-review-id]"))
+            if (h.getAttribute("data-review-id") === id && h.parentElement) h.parentElement.classList.toggle("gpt-rvfolded", foldedReviews.has(id));
+    }
+    // A click anywhere else on a review's header folds it too, except on Play's own controls
+    // or while selecting text. One listener for all, so a re-rendered header never gets two.
+    document.addEventListener("click", e => {
+        const header = e.target.closest && e.target.closest(".gpt-rv > header[data-review-id]");
+        if (!header) return;
+        const own = e.target.closest("button, a, [role=button], [role=menu], [role=menuitem], [jsaction*=click]");
+        if ((own && own !== header && header.contains(own)) || String(getSelection())) return;
+        toggleReview(header.getAttribute("data-review-id"));
+    });
 
     // Add, update or remove the bars so there is exactly one per Install button on the
     // page. Safe to call repeatedly.
@@ -932,6 +977,7 @@ html[data-gpt-theme="dark"] .gpt-panel label:hover { background: rgba(129,201,14
         unwrapRedirects();
         markGalleries();
         markSections();
+        markReviews();
         const page = location.pathname + location.search;
         if (page !== lastPage) { lastPage = page; floatSince = 0; }
         const existing = [...document.querySelectorAll(".gpt-bar")];
