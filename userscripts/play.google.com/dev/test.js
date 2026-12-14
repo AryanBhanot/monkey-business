@@ -12,7 +12,7 @@ const parts = keys => keys.map(key => ({ key, v: info[key] }));
 const fmt = key => t.FORMATS.find(f => f.key === key);
 
 test("a lone ID is copied bare in every link format", () => {
-    for (const k of ["md", "bb", "html"]) assert.equal(fmt(k).text(parts(["pkg"]), info), "com.foo");
+    for (const k of ["md", "html"]) assert.equal(fmt(k).text(parts(["pkg"]), info), "com.foo");
 });
 
 test("markdown: the name becomes the link text and is escaped", () => {
@@ -21,8 +21,7 @@ test("markdown: the name becomes the link text and is escaped", () => {
     assert.equal(fmt("md").text(parts(["pkg", "url"]), info), "`com.foo` https://play.google.com/store/apps/details?id=com.foo");
 });
 
-test("bbcode and html", () => {
-    assert.equal(fmt("bb").text(parts(["name", "url"]), info), "[url=https://play.google.com/store/apps/details?id=com.foo]Foo [beta][/url]");
+test("html", () => {
     assert.equal(fmt("html").text(parts(["name", "url"]), info), '<a href="https://play.google.com/store/apps/details?id=com.foo">Foo [beta]</a>');
     assert.equal(fmt("html").text([{ key: "name", v: "A&B" }, { key: "pkg", v: "x.y" }], info), "A&amp;B (x.y)");
 });

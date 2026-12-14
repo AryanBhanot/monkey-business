@@ -5,7 +5,7 @@
 // @author      AryanBhanot
 // @icon        https://raw.githubusercontent.com/AryanBhanot/monkey-business/main/userscripts/play.google.com/icons/play-store-tweaks.png?v=0.10.0
 // @match       https://play.google.com/*
-// @version     0.20.1
+// @version     0.20.2
 // @license     MIT
 // @homepageURL https://github.com/AryanBhanot/monkey-business
 // @supportURL  https://github.com/AryanBhanot/monkey-business/issues
@@ -71,7 +71,6 @@
     const FORMATS = [
         { key: "md", name: "Markdown", text: (p, i) => inline(p, i, { esc: s => s.replace(/[[\]*_`\\]/g, "\\$&"), code: s => `\`${s}\``, link: (t, u, bare) => (bare ? u : `[${t.replace(/[[\]\\]/g, "\\$&")}](${u})`) }) },
         { key: "txt", name: "Plain text", text: p => p.map(x => x.v).join("\n") },
-        { key: "bb", name: "BBCode", text: (p, i) => inline(p, i, { esc: s => s, code: s => s, link: (t, u, bare) => (bare ? `[url]${u}[/url]` : `[url=${u}]${t}[/url]`) }) },
         { key: "html", name: "HTML", text: (p, i) => inline(p, i, { esc: escHtml, code: escHtml, link: (t, u) => `<a href="${escHtml(u)}">${escHtml(t)}</a>` }) },
         { key: "json", name: "JSON", text: p => JSON.stringify(Object.fromEntries(p.map(x => [{ name: "name", dev: "developer", pkg: "id", url: "url" }[x.key], x.v])), null, 2) },
         { key: "post", name: "Forum post (BBCode)", text: (p, i) => forumPost(i) },
