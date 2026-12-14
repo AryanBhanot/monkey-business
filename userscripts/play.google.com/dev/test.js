@@ -31,19 +31,6 @@ test("plain text and json", () => {
     assert.deepEqual(JSON.parse(fmt("json").text(parts(["name", "dev", "pkg"]), info)), { name: "Foo [beta]", developer: "Foo Inc", id: "com.foo" });
 });
 
-test("forum post uses the page data when there is some", () => {
-    const ld = { image: "https://img/x", applicationCategory: "VIDEO_PLAYERS", aggregateRating: { ratingValue: "4.46", ratingCount: "12345" },
-        offers: [{ price: "0" }], contentRating: "Everyone", description: " Hi " };
-    assert.equal(t.forumPost({ ...info, ld }), [
-        "[img]https://img/x=s128[/img]",
-        "[b][url=https://play.google.com/store/apps/details?id=com.foo]Foo [beta][/url][/b] by Foo Inc",
-        "Video players · 4.5★ (12,345 ratings) · Free · Everyone",
-        "[quote]Hi[/quote]",
-        "ID: [code]com.foo[/code]",
-    ].join("\n"));
-    assert.equal(t.forumPost({ ...info, dev: "" }), "[b][url=https://play.google.com/store/apps/details?id=com.foo]Foo [beta][/url][/b]\nID: [code]com.foo[/code]");
-});
-
 test("button wheel: one step per event, then a cooldown", () => {
     const st = t.wheelState(120, 1);
     assert.equal(t.wheelDir({ deltaY: 100 }, st, 1000), 1);

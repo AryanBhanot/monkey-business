@@ -6,7 +6,7 @@ Adds a row of handy buttons to every Google Play app page and search result, rig
 
 - **Globe: language and country.** Scroll over it to change country (Shift + scroll for language), or click it for two small wheels with search boxes. Pick *Default* to go back to Google's own choice.
 - **Beta:** the app's beta testing page.
-- **Copy:** copies the app's name, developer, ID and link in the format you pick: Markdown, plain text, HTML, JSON or a ready-to-post forum block. Scroll over it to switch format; right-click (or hold, on a phone) to choose what is included.
+- **Copy:** copies the app's name, developer, ID and link in the format you pick: Markdown, plain text, HTML or JSON. Scroll over it to switch format; right-click (or hold, on a phone) to choose what is included.
 - **APKM, AP, AB, Exodus:** APKMirror, Android Police, AppBrain and the Exodus Privacy report for the same app.
 - **Gear:** drag the buttons into any order (Google's Install, Share and Wishlist too), hide the ones you don't use, and add line breaks.
 

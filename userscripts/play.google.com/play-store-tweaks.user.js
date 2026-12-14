@@ -5,7 +5,7 @@
 // @author      AryanBhanot
 // @icon        https://raw.githubusercontent.com/AryanBhanot/monkey-business/main/userscripts/play.google.com/icons/play-store-tweaks.png?v=0.10.0
 // @match       https://play.google.com/*
-// @version     0.20.2
+// @version     0.20.3
 // @license     MIT
 // @homepageURL https://github.com/AryanBhanot/monkey-business
 // @supportURL  https://github.com/AryanBhanot/monkey-business/issues
@@ -73,39 +73,7 @@
         { key: "txt", name: "Plain text", text: p => p.map(x => x.v).join("\n") },
         { key: "html", name: "HTML", text: (p, i) => inline(p, i, { esc: escHtml, code: escHtml, link: (t, u) => `<a href="${escHtml(u)}">${escHtml(t)}</a>` }) },
         { key: "json", name: "JSON", text: p => JSON.stringify(Object.fromEntries(p.map(x => [{ name: "name", dev: "developer", pkg: "id", url: "url" }[x.key], x.v])), null, 2) },
-        { key: "post", name: "Forum post (BBCode)", text: (p, i) => forumPost(i) },
     ];
-    // A ready-to-post BBCode block: icon, name and developer, category, rating, price, age
-    // rating, the short description and the ID. All of it comes from the data Play puts in the
-    // app page for search engines; on search results only the name, developer and link are known.
-    function forumPost(i) {
-        const j = i.ld || {}, r = j.aggregateRating, o = Array.isArray(j.offers) ? j.offers[0] : j.offers;
-        const dev = i.dev || (j.author && j.author.name) || "";
-        const out = [];
-        if (j.image) out.push(`[img]${j.image}=s128[/img]`);
-        out.push(`[b][url=${i.url}]${i.name}[/url][/b]` + (dev ? ` by ${dev}` : ""));
-        const facts = [];
-        if (j.applicationCategory) facts.push(j.applicationCategory.replace(/_/g, " ").toLowerCase().replace(/^\w/, c => c.toUpperCase()));
-        if (r && +r.ratingValue) facts.push(`${(+r.ratingValue).toFixed(1)}★` + (+r.ratingCount ? ` (${(+r.ratingCount).toLocaleString("en")} ratings)` : ""));
-        if (o && o.price !== undefined) facts.push(+o.price ? `${o.price} ${o.priceCurrency || ""}`.trim() : "Free");
-        if (j.contentRating) facts.push(j.contentRating);
-        if (facts.length) out.push(facts.join(" · "));
-        if (j.description) out.push(`[quote]${j.description.trim()}[/quote]`);
-        out.push(`ID: [code]${i.pkg}[/code]`);
-        return out.join("\n");
-    }
-    // Play's search-engine data for this app page (only when it is really about this app:
-    // after in-app navigation the old page's data can still be there).
-    function appData(pkg) {
-        if (detailsPkg() !== pkg) return null;
-        for (const s of document.querySelectorAll('script[type="application/ld+json"]')) {
-            try {
-                const j = JSON.parse(s.textContent);
-                if (j && j["@type"] === "SoftwareApplication" && new URL(j.url).searchParams.get("id") === pkg) return j;
-            } catch (_) { /* not ours */ }
-        }
-        return null;
-    }
     // Wheel steps: -1, 0 or 1 for a wheel event. Input is summed until it reaches `notch`
     // pixels, then one step, then `cooldown` ms in which input is ignored. The buttons take a
     // step per event (notch 1); the menu wheels want a whole notch, so they move slower.
@@ -176,7 +144,7 @@
 
     // Loaded by the tests in Node (dev/test.js): hand over the parts above, which need no page.
     if (typeof document === "undefined" && typeof module === "object") {
-        module.exports = { FORMATS, inline, forumPost, wheelState, wheelDir, inOrder, findCode, everything, LINKS, DEFAULT_ORDER };
+        module.exports = { FORMATS, inline, wheelState, wheelDir, inOrder, findCode, everything, LINKS, DEFAULT_ORDER };
         return;
     }
 
@@ -804,7 +772,7 @@ html[data-gpt-theme="dark"] .gpt-panel label:hover { background: rgba(129,201,14
         // The developer link only exists on the app's own page.
         const devEl = detailsPkg() ? [...document.querySelectorAll('a[href*="/store/apps/dev"]')].find(visible) : null;
         const dev = devEl ? devEl.textContent.trim() : "";
-        const info = { name: title, dev, pkg, url: `https://play.google.com/store/apps/details?id=${enc(pkg)}`, ld: appData(pkg) };
+        const info = { name: title, dev, pkg, url: `https://play.google.com/store/apps/details?id=${enc(pkg)}` };
         // Ticked fields in order, skipping empty ones (no developer on search results).
         let parts = fieldsOrdered().filter(fieldOn).map(f => ({ key: f.key, v: info[f.key] })).filter(p => p.v);
         if (!parts.length) parts = [{ key: "pkg", v: pkg }];
