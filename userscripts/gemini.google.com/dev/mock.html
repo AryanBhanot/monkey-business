@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<!--
+  A stand-in for Gemini's model picker, so the userscript can be tested without signing in.
+  Run from the repo root:  python -m http.server 8771
+  Open:  http://localhost:8771/userscripts/gemini.google.com/dev/mock.html
+  It copies the element names Gemini used in December 2026; it cannot show that Gemini still uses them.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="require-trusted-types-for 'script'">
+  <title>Gemini picker mock</title>
+  <style>
+    body { font: 14px sans-serif; padding: 24px; }
+    gem-menu-item { display: block; padding: 6px 12px; cursor: pointer; }
+    bard-mode-switcher { display: inline-block; }
+    .row { display: flex; align-items: center; gap: 8px; }
+  </style>
+</head>
+<body class="dark-theme">
+  <p><a id="new" href="/app">New chat</a> · <a id="old" href="/app/abc123">An old chat</a></p>
+  <div class="row"><bard-mode-switcher><button data-test-id="bard-mode-menu-button"></button></bard-mode-switcher></div>
+  <script src="mock.js"></script>
+  <script src="../gemini-default-model.user.js"></script>
+</body>
+</html>

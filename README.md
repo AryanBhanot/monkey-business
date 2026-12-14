@@ -12,6 +12,12 @@ A collection of browser userscripts for [Violentmonkey](https://violentmonkey.gi
 | <img src="userscripts/xkcd.com/icons/instant-navigation.png" width="32" alt=""> Instant Navigation | Prefetches neighbouring comics and switches between them without a page reload. | [Install](https://greasyfork.org/en/scripts/601920-xkcd-instant-navigation) |
 | <img src="userscripts/xkcd.com/icons/keyboard-shortcuts.png" width="32" alt=""> Keyboard Shortcuts | Arrows or `A`/`D`, `Home`/`End`, `R` random, `T` alt text, `I` info, `E` Explain xkcd (also an Explain button next to Random), `H` help. | [Install](https://greasyfork.org/en/scripts/601921-xkcd-keyboard-shortcuts) |
 
+### gemini.google.com
+
+| Script | Description | Install |
+| --- | --- | --- |
+| Default Model | Selects your model on every new chat and sets a thinking level for each model. Settings are behind the gear next to the model picker: the default model, a level per model (or leave either as it is), whether to apply on existing chats too, and whether to set the level when you switch models yourself. Models and levels are read from Gemini's own menu. | [Install](https://raw.githubusercontent.com/AryanBhanot/monkey-business/main/userscripts/gemini.google.com/gemini-default-model.user.js) |
+
 ### play.google.com
 
 | Script | Description | Install |
