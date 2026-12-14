@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         Gemini Default Model
 // @namespace    https://github.com/AryanBhanot/monkey-business
-// @version      0.1.0
+// @version      0.2.0
 // @description  Picks your preferred Gemini model on every new chat, with its own thinking level for each model.
 // @author       Aryan Bhanot
 // @license      MIT
+// @icon         https://www.gstatic.com/lamda/images/gemini_sparkle_4g_512_lt_f94943af3be039176192d.png
 // @match        https://gemini.google.com/*
 // @run-at       document-idle
 // @noframes
@@ -25,10 +26,7 @@
   const KEY = 'config';
   const config = Object.assign(
     {
-      enabled: true,
-      existing: false, // also apply when opening an old chat
-      onSwitch: true, // apply a model's level when you switch to it yourself
-      model: '', // mode id, '' = leave as is
+      model: '', // mode id, '' = keep Gemini's
       levels: {}, // mode id -> level name
       catalog: [], // [{id, name, sub, locked, levels: null (not seen yet) | [names]}]
     },
@@ -175,14 +173,15 @@
     }
   }
 
-  // Visit every model once to find its levels, then go back to where you were.
+  const unseen = (m) => !m.locked && !m.levels;
+
+  // Visit each model whose levels are not known yet, then go back to where you were.
   const scan = () =>
     run(async () => {
       await openMenu();
       learn();
       const original = selectedId();
-      for (const { id, locked } of config.catalog) {
-        if (locked) continue;
+      for (const { id } of config.catalog.filter(unseen)) {
         await selectModel(id);
         await openMenu();
         await openLevels();
@@ -195,44 +194,35 @@
   // ---------- when to apply ----------
 
   const isNewChat = (path) => /^(\/u\/\d+)?\/(app|gem\/[^/]+)\/?$/.test(path);
-  const isOldChat = (path) => /^(\/u\/\d+)?\/(app|gem\/[^/]+)\/[^/]+/.test(path);
 
   let timer;
   function schedule() {
     clearTimeout(timer);
     // Gemini sets its own model shortly after a page appears, so wait for that first.
-    timer = setTimeout(() => config.enabled && applyDefaults(), 900);
+    timer = setTimeout(applyDefaults, 900);
   }
 
   let path = location.pathname;
-  let openedFromLink = false;
   function watchNavigation() {
     if (location.pathname === path) return;
-    const from = path;
     path = location.pathname;
-    // Sending the first message also moves a new chat to its own address; leave that alone.
-    const sentFirstMessage = isNewChat(from) && !openedFromLink;
-    openedFromLink = false;
-    if (isNewChat(path) || (config.existing && isOldChat(path) && !sentFirstMessage)) schedule();
+    if (isNewChat(path)) schedule();
   }
 
   document.addEventListener(
     'click',
     (event) => {
       if (!event.isTrusted) return;
+      // Switching model yourself brings that model's level with it.
       const model = event.target.closest('gem-menu-item[data-mode-id]');
       if (model) {
         const id = model.dataset.modeId;
-        if (config.enabled && config.onSwitch && levelFor(id) && !id.startsWith('upsell_')) {
-          setTimeout(() => run(() => selectLevel(levelFor(id))), 400);
-        }
+        if (levelFor(id) && !id.startsWith('upsell_')) setTimeout(() => run(() => selectLevel(levelFor(id))), 400);
         return;
       }
-      const link = event.target.closest('a[href]');
-      if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      openedFromLink = true;
       // "New chat" while already on a new chat does not change the address.
-      if (isNewChat(link.pathname) && link.pathname === location.pathname) schedule();
+      const link = event.target.closest('a[href]');
+      if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && isNewChat(link.pathname) && link.pathname === location.pathname) schedule();
     },
     true
   );
@@ -245,86 +235,103 @@
     return node;
   };
 
-  function select(options, value, onChange) {
-    const node = el('select');
-    for (const [v, label, disabled] of options) node.append(el('option', { value: v, textContent: label, disabled: !!disabled }));
-    node.value = value;
-    node.addEventListener('change', () => {
-      onChange(node.value);
-      save();
-    });
-    return node;
+  function gearIcon() {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '18');
+    svg.setAttribute('height', '18');
+    svg.setAttribute('fill', 'currentColor');
+    const shape = document.createElementNS(ns, 'path');
+    shape.setAttribute('d', 'M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.5h-4a.5.5 0 0 0-.5.4l-.4 2.7a7.6 7.6 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.6c0 .3.2.5.5.5h4c.2 0 .5-.2.5-.4l.4-2.7c.6-.2 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6L19.4 13zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z');
+    svg.append(shape);
+    return svg;
   }
 
-  function toggle(label, key) {
-    const box = el('input', { type: 'checkbox', checked: config[key] });
-    box.addEventListener('change', () => {
-      config[key] = box.checked;
-      save();
-    });
-    return el('label', { className: 'gdm-check' }, box, label);
-  }
-
-  const dialog = el('dialog', { className: 'gdm-dialog' });
-  // Keep Gemini's own keyboard shortcuts out of the dialog.
-  dialog.addEventListener('keydown', (e) => e.stopPropagation());
-  dialog.addEventListener('close', () => {
-    dialog.remove();
-    if (config.enabled && isNewChat(location.pathname)) applyDefaults();
+  // A small panel with everything one click away; it closes on Escape or a click outside.
+  const panel = el('div', { className: 'gdm-panel', popover: 'auto' });
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-label', 'Default model settings');
+  // Keep Gemini's own keyboard shortcuts out of the panel.
+  panel.addEventListener('keydown', (e) => e.stopPropagation());
+  let changed = false;
+  panel.addEventListener('toggle', (event) => {
+    if (event.newState !== 'closed') return;
+    panel.remove();
+    if (changed && isNewChat(location.pathname)) applyDefaults();
+    changed = false;
   });
 
-  function render() {
-    const usable = config.catalog.filter((m) => !m.locked);
-    const allLevels = [...new Set(usable.flatMap((m) => m.levels || []))];
-    if (!allLevels.length) allLevels.push('Low', 'Medium', 'High');
-
-    const models = [['', "Don't change"], ...config.catalog.map((m) => [m.id, `${m.name}${m.sub ? ` (${m.sub})` : ''}${m.locked ? ' 🔒' : ''}`, m.locked])];
-
-    const rows = usable.map((m) => {
-      const levels = m.levels ?? allLevels;
-      const control = levels.length
-        ? select([['', "Don't change"], ...levels.map((l) => [l, l])], levelFor(m.id), (v) => (config.levels[m.id] = v))
-        : el('span', { className: 'gdm-none', textContent: 'No thinking levels' });
-      return el('label', { className: 'gdm-row' }, el('span', {}, m.name, el('small', { textContent: m.sub })), control);
-    });
-
-    const rescan = el('button', { type: 'button', textContent: 'Rescan models' });
-    rescan.addEventListener('click', async () => {
-      rescan.disabled = true;
-      rescan.textContent = 'Scanning…';
-      dialog.close();
-      await scan();
-      openSettings();
-    });
-    const reset = el('button', { type: 'button', textContent: 'Reset' });
-    reset.addEventListener('click', () => {
-      Object.assign(config, { enabled: true, existing: false, onSwitch: true, model: '', levels: {} });
+  // A button that is either on or off; pressing the one that is on turns it off.
+  function choice(key, className, pressed, onClick, ...children) {
+    const button = el('button', { type: 'button', className }, ...children);
+    button.dataset.key = key;
+    button.setAttribute('aria-pressed', String(pressed));
+    button.addEventListener('click', () => {
+      onClick(pressed);
       save();
+      changed = true;
       render();
+      panel.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus();
     });
-    const done = el('button', { type: 'button', textContent: 'Done', className: 'gdm-done' });
-    done.addEventListener('click', () => dialog.close());
+    return button;
+  }
 
-    dialog.replaceChildren(
-      el('h2', { textContent: 'Default model' }),
-      el('label', { className: 'gdm-row' }, el('span', { textContent: 'Start new chats with' }), select(models, config.model, (v) => (config.model = v))),
-      el('h3', { textContent: 'Thinking level for each model' }),
-      ...(rows.length ? rows : [el('p', { textContent: 'No models found yet. Press "Rescan models".' })]),
-      el('h3', { textContent: 'When to apply' }),
-      toggle('Apply my defaults', 'enabled'),
-      toggle('Also when opening an existing chat', 'existing'),
-      toggle("Set a model's level when I switch to it", 'onSwitch'),
-      el('div', { className: 'gdm-buttons' }, rescan, reset, done)
+  function render() {
+    const rows = config.catalog
+      .filter((m) => !m.locked)
+      .map((m) => {
+        const name = choice(
+          m.id,
+          'gdm-model',
+          config.model === m.id,
+          (on) => (config.model = on ? '' : m.id),
+          el('span', {}, m.name, el('small', { textContent: m.sub }))
+        );
+        const levels = (m.levels || []).map((level) =>
+          choice(`${m.id}/${level}`, 'gdm-level', levelFor(m.id) === level, (on) => (config.levels[m.id] = on ? '' : level), level)
+        );
+        return el('div', { className: 'gdm-row' }, name, levels.length ? el('div', { className: 'gdm-segments' }, ...levels) : '');
+      });
+    panel.replaceChildren(
+      el('h2', { textContent: 'New chats start with' }),
+      ...rows,
+      el('p', { textContent: "Pick a model and its thinking levels. Click a choice again to leave it to Gemini." })
     );
   }
 
+  // Below the gear, or above it when there is more room there.
+  function place() {
+    const gear = $('.gdm-open');
+    if (!gear) return;
+    const r = gear.getBoundingClientRect();
+    const below = innerHeight - r.bottom;
+    const up = panel.offsetHeight + 16 > below && r.top > below;
+    Object.assign(panel.style, {
+      margin: '0',
+      left: `${Math.max(8, Math.min(r.right - panel.offsetWidth / 2, innerWidth - panel.offsetWidth - 8))}px`,
+      right: 'auto',
+      top: up ? 'auto' : `${r.bottom + 8}px`,
+      bottom: up ? `${innerHeight - r.top + 8}px` : 'auto',
+      maxHeight: `${(up ? r.top : below) - 16}px`,
+    });
+  }
+
+  let opening = false;
   async function openSettings() {
-    if (dialog.open) return;
-    // First time: go and look at every model.
-    if (!config.catalog.length) await scan();
+    if (opening || panel.matches(':popover-open')) return;
+    opening = true;
+    // Models that have not been looked at yet (first run, or Google added one).
+    if (!config.catalog.length || config.catalog.some(unseen)) {
+      $('.gdm-open')?.classList.add('gdm-reading');
+      await scan();
+      $('.gdm-open')?.classList.remove('gdm-reading');
+    }
     render();
-    document.body.append(dialog);
-    dialog.showModal();
+    document.body.append(panel);
+    panel.showPopover();
+    place();
+    opening = false;
   }
 
   GM_registerMenuCommand('Default model settings', openSettings);
@@ -332,35 +339,47 @@
   function addButton() {
     const switcher = $('bard-mode-switcher');
     if (!switcher || switcher.parentElement.querySelector('.gdm-open')) return;
-    const button = el('button', { type: 'button', className: 'gdm-open', textContent: '⚙', title: 'Default model settings' });
+    const button = el('button', { type: 'button', className: 'gdm-open', title: 'Default model settings' }, gearIcon());
     button.setAttribute('aria-label', 'Default model settings');
-    button.addEventListener('click', openSettings);
+    // Pressing the gear closes an open panel by itself; don't reopen it straight away.
+    let wasOpen = false;
+    button.addEventListener('pointerdown', () => (wasOpen = panel.matches(':popover-open')));
+    button.addEventListener('click', () => {
+      if (wasOpen) panel.matches(':popover-open') && panel.hidePopover();
+      else openSettings();
+      wasOpen = false;
+    });
     switcher.before(button);
   }
 
   GM_addStyle(`
     html.gdm-busy .cdk-overlay-container, html.gdm-busy .cdk-overlay-popover { opacity: 0 !important; }
-    .gdm-open { border: 0; background: none; color: inherit; opacity: .6; cursor: pointer; font-size: 17px;
-      width: 32px; height: 32px; border-radius: 50%; align-self: center; flex: none; }
+    /* The picker has wide padding of its own, so the gear tucks into it. */
+    .gdm-open { border: 0; padding: 0; margin: 0 -8px 0 0; position: relative; z-index: 1; background: none; color: inherit;
+      opacity: .6; cursor: pointer; width: 28px; height: 28px; border-radius: 50%; align-self: center; flex: none;
+      display: grid; place-items: center; }
     .gdm-open:hover, .gdm-open:focus-visible { opacity: 1; background: rgba(128,128,128,.2); }
-    .gdm-dialog { width: min(420px, 92vw); max-height: 85vh; overflow: auto; padding: 20px 24px; border-radius: 20px;
+    .gdm-reading svg { animation: gdm-spin 1s linear infinite; }
+    @keyframes gdm-spin { to { transform: rotate(360deg); } }
+    .gdm-panel { box-sizing: border-box; width: min(400px, calc(100vw - 16px)); overflow: auto; padding: 14px; border-radius: 20px;
       border: 1px solid rgba(128,128,128,.35); background: Canvas; color: CanvasText; color-scheme: light dark;
-      font: 14px/1.4 "Google Sans Flex", "Google Sans", Roboto, sans-serif; }
-    body.dark-theme .gdm-dialog { color-scheme: dark; }
-    body.light-theme .gdm-dialog { color-scheme: light; }
-    .gdm-dialog::backdrop { background: rgba(0,0,0,.5); }
-    .gdm-dialog h2 { margin: 0 0 12px; font-size: 18px; font-weight: 500; }
-    .gdm-dialog h3 { margin: 18px 0 6px; font-size: 13px; font-weight: 500; opacity: .7; }
-    .gdm-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 0; }
-    .gdm-row small { display: block; opacity: .6; }
-    .gdm-dialog select { font: inherit; color: inherit; background: Canvas; border: 1px solid rgba(128,128,128,.5);
-      border-radius: 8px; padding: 5px 8px; width: 190px; flex: none; }
-    .gdm-none { width: 190px; flex: none; opacity: .6; }
-    .gdm-check { display: flex; gap: 8px; align-items: center; padding: 4px 0; }
-    .gdm-buttons { display: flex; gap: 8px; margin-top: 18px; }
-    .gdm-buttons button { font: inherit; color: inherit; background: none; border: 1px solid rgba(128,128,128,.5);
-      border-radius: 999px; padding: 6px 14px; cursor: pointer; }
-    .gdm-buttons .gdm-done { margin-left: auto; background: #1a73e8; border-color: #1a73e8; color: #fff; }
+      box-shadow: 0 8px 28px rgba(0,0,0,.35); font: 14px/1.35 "Google Sans Flex", "Google Sans", Roboto, sans-serif; }
+    body.dark-theme .gdm-panel { color-scheme: dark; }
+    body.light-theme .gdm-panel { color-scheme: light; }
+    .gdm-panel h2 { margin: 0 8px 6px; font-size: 13px; font-weight: 500; opacity: .7; }
+    .gdm-panel p { margin: 8px 8px 0; font-size: 12px; opacity: .6; }
+    .gdm-panel button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+    .gdm-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .gdm-panel .gdm-model { display: flex; align-items: center; gap: 10px; flex: 1; text-align: left; padding: 7px 8px; border-radius: 12px; }
+    .gdm-model::before { content: ""; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; flex: none;
+      border: 2px solid rgba(128,128,128,.7); }
+    .gdm-model[aria-pressed="true"]::before { border: 4px solid #4c8df6; }
+    .gdm-model:hover { background: rgba(128,128,128,.14); }
+    .gdm-model small { display: block; font-size: 12px; opacity: .6; }
+    .gdm-segments { display: flex; flex: none; border: 1px solid rgba(128,128,128,.4); border-radius: 999px; padding: 2px; }
+    .gdm-panel .gdm-level { padding: 4px 10px; border-radius: 999px; font-size: 12px; }
+    .gdm-level:hover { background: rgba(128,128,128,.2); }
+    .gdm-panel .gdm-level[aria-pressed="true"] { background: #1a73e8; color: #fff; }
   `);
 
   let pending;
@@ -375,5 +394,5 @@
   }).observe(document.body, { childList: true, subtree: true });
 
   addButton();
-  if (isNewChat(path) || (config.existing && isOldChat(path))) schedule();
+  if (isNewChat(path)) schedule();
 })();
