@@ -16,6 +16,7 @@ Adds a row of handy buttons to every Google Play app page and search result, rig
 
 ## Also
 
+- Page sections (What's new, Data safety, Reviews, About) can be folded and reordered.
 - Links that go through Google's redirector are pointed straight at their destination.
 - Screenshot galleries get a thin scrollbar.
 - Works on phones and in dark mode, and matches Google's own buttons.

@@ -5,7 +5,7 @@
 // @author      AryanBhanot
 // @icon        https://raw.githubusercontent.com/AryanBhanot/monkey-business/main/userscripts/play.google.com/icons/play-store-tweaks.png?v=0.10.0
 // @match       https://play.google.com/*
-// @version     0.18.3
+// @version     0.19.0
 // @license     MIT
 // @homepageURL https://github.com/AryanBhanot/monkey-business
 // @supportURL  https://github.com/AryanBhanot/monkey-business/issues
@@ -387,6 +387,19 @@ html[data-gpt-theme="dark"] .gpt-bar, .gpt-bar.gpt-ondark { --gpt-accent: #81c99
 .gpt-bar.gpt-ondark .gpt-gear:active { background: rgba(129,201,149,.2); }
 html[data-gpt-theme="dark"] .gpt-bar.gpt-float { background: #2d2f31; }
 html[data-gpt-theme="dark"] .gpt-gear:active { background: rgba(129,201,149,.2); }
+.gpt-secs { display: flex; flex-direction: column; }
+.gpt-secs > * { min-width: 0; }
+.gpt-sec { display: inline-flex; gap: 2px; margin-left: auto; flex: none; align-self: center; }
+section > header:has(> .gpt-sec) { display: flex; align-items: center; }
+section > header:has(> .gpt-sec) > :first-child { flex: 1; min-width: 0; }
+.gpt-sec button { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-width: 0; min-height: 0; margin: 0; padding: 0;
+    border: 0; border-radius: 50%; background: none; color: #5f6368; cursor: pointer; }
+.gpt-sec button:hover, .gpt-sec button:focus-visible { background: rgba(60,64,67,.1); outline: none; }
+.gpt-sec svg { width: 22px; height: 22px; fill: currentColor; transition: transform .15s; }
+.gpt-sec .gpt-move svg { width: 18px; height: 18px; }
+.gpt-folded .gpt-fold svg { transform: rotate(-90deg); }
+.gpt-folded > :not(header) { display: none !important; }
+html[data-gpt-theme="dark"] .gpt-sec button { color: #c4c7c5; }
 html[data-gpt-theme="dark"] .gpt-panel { --gpt-bg: #2d2f31; --gpt-fg: #e3e3e3; --gpt-sub: #c4c7c5; --gpt-line: #444746; --gpt-line2: #5f6368; --gpt-accent: #81c995; }
 html[data-gpt-theme="dark"] .gpt-panel .gpt-reset:hover, html[data-gpt-theme="dark"] .gpt-panel label.gpt-chip:hover { background: rgba(129,201,149,.12); }
 html[data-gpt-theme="dark"] .gpt-panel label:hover { background: rgba(129,201,149,.12); }
@@ -843,6 +856,68 @@ html[data-gpt-theme="dark"] .gpt-panel label:hover { background: rgba(129,201,14
         }
     }
 
+    // ---- Page sections ---------------------------------------------------------------
+    // The sections in the main column of an app page (What's new, Data safety, Ratings and
+    // reviews, About this app...) each get a fold arrow and a handle that opens a menu to
+    // put them in any order. Sections are known by Play's renderer id, which is the same in
+    // every language. The order is applied with CSS `order`, so Play's own nodes never move.
+    const ICON_FOLD = "M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z";
+    const secKey = cw => cw.getAttribute("jsrenderer");
+    const secName = cw => { const h = cw.querySelector("section > header h2"); return h ? h.textContent.trim() : secKey(cw); };
+    // The column holding the most titled sections, leaving out the narrow side column.
+    function sectionColumn() {
+        const cols = new Map();
+        for (const h of document.querySelectorAll("section > header h2")) {
+            const cw = h.closest("c-wiz[jsrenderer]");
+            if (!cw || !cw.parentElement || cw.querySelector("section") !== h.closest("section")) continue;
+            const col = cw.parentElement;
+            if (col.getBoundingClientRect().width < 500 && innerWidth >= 1000) continue;
+            cols.set(col, (cols.get(col) || 0) + 1);
+        }
+        let best = null, n = 1;
+        for (const [c, k] of cols) if (k > n) { best = c; n = k; }
+        return best;
+    }
+    const titled = col => [...col.children].filter(cw => cw.matches("c-wiz[jsrenderer]") && cw.querySelector(":scope section > header h2"));
+    function markSections() {
+        const col = location.pathname.startsWith("/store/apps/details") ? sectionColumn() : null;
+        if (!col) return;
+        col.classList.add("gpt-secs");
+        const kids = titled(col), keys = kids.map(secKey);
+        const order = inOrder(keys.map(key => ({ key })), savedList("secOrder")).map(x => x.key);
+        const folded = savedList("secFold");
+        for (const cw of kids) {
+            const key = secKey(cw), sec = cw.querySelector("section"), header = sec.querySelector(":scope > header");
+            const o = String(order.indexOf(key) + 1);
+            if (cw.style.order !== o) cw.style.order = o;
+            sec.classList.toggle("gpt-folded", folded.includes(key));
+            if (header.querySelector(".gpt-sec")) continue;
+            const box = document.createElement("span");
+            box.className = "gpt-sec";
+            const mk = (cls, d, title) => {
+                const b = document.createElement("button");
+                b.type = "button";
+                b.className = cls;
+                b.title = title;
+                b.setAttribute("aria-label", title);
+                b.append(icon(d));
+                b.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); });
+                box.append(b);
+                return b;
+            };
+            const fold = mk("gpt-fold", ICON_FOLD, "Fold or unfold this section");
+            fold.addEventListener("click", () => {
+                const now = savedList("secFold").filter(k => k !== key);
+                if (!sec.classList.contains("gpt-folded")) now.push(key);
+                setOpts({ secFold: now });
+                sec.classList.toggle("gpt-folded");
+            });
+            const move = mk("gpt-move", ICON_DRAG, "Reorder sections");
+            move.addEventListener("click", () => toggleSections(move));
+            header.append(box);
+        }
+    }
+
     // Add, update or remove the bars so there is exactly one per Install button on the
     // page. Safe to call repeatedly.
     function update() {
@@ -856,6 +931,7 @@ html[data-gpt-theme="dark"] .gpt-panel label:hover { background: rgba(129,201,14
         syncTheme();
         unwrapRedirects();
         markGalleries();
+        markSections();
         const page = location.pathname + location.search;
         if (page !== lastPage) { lastPage = page; floatSince = 0; }
         const existing = [...document.querySelectorAll(".gpt-bar")];
@@ -1090,6 +1166,40 @@ html[data-gpt-theme="dark"] .gpt-panel label:hover { background: rgba(129,201,14
         list.className = "gpt-list";
         panel.append(title, subhead(subText), list);
         return { panel, list };
+    }
+
+    // The page sections menu: drag to reorder, tick to keep unfolded.
+    function toggleSections(anchor) {
+        if (document.getElementById("gpt-sections")) { closeSettings(); return; }
+        closeSettings();
+        const col = sectionColumn();
+        if (!col) return;
+        const { panel, list } = newPanel("gpt-sections", "Page sections", "Drag to arrange · untick to fold", ["secOrder", "secFold"],
+            () => { markSections(); closeSettings(); toggleSections(anchor); });
+        const kids = titled(col);
+        const byKey = new Map(kids.map(cw => [secKey(cw), cw]));
+        const shown = inOrder(kids.map(cw => ({ key: secKey(cw) })), savedList("secOrder"));
+        // Sections not on this page keep their saved place, after the ones that are.
+        const commit = keys => { setOpts({ secOrder: keys.concat(savedList("secOrder").filter(k => !keys.includes(k))) }); markSections(); };
+        for (const { key } of shown) {
+            const row = document.createElement("div");
+            row.className = "gpt-row";
+            row.dataset.key = key;
+            const label = document.createElement("label");
+            const box = document.createElement("input");
+            box.type = "checkbox";
+            box.checked = !savedList("secFold").includes(key);
+            box.addEventListener("change", () => {
+                const now = savedList("secFold").filter(k => k !== key);
+                if (!box.checked) now.push(key);
+                setOpts({ secFold: now });
+                markSections();
+            });
+            label.append(box, secName(byKey.get(key)));
+            row.append(label, makeHandle(row, list, secName(byKey.get(key)), commit));
+            list.append(row);
+        }
+        showPanel(panel, anchor, false);
     }
 
     function toggleSettings(anchor) {
@@ -1397,6 +1507,7 @@ html[data-gpt-theme="dark"] .gpt-panel label:hover { background: rgba(129,201,14
         GM_registerMenuCommand("Buttons & links…", open(toggleSettings, ".gpt-gear"));
         GM_registerMenuCommand("Copy options…", open(toggleFormats, ".gpt-copy"));
         GM_registerMenuCommand("Language & region…", open(toggleLang, ".gpt-lang"));
+        GM_registerMenuCommand("Page sections…", open(toggleSections, ".gpt-move"));
     }
 
     // ---- Main loop -------------------------------------------------------------------
@@ -1409,7 +1520,7 @@ html[data-gpt-theme="dark"] .gpt-panel label:hover { background: rgba(129,201,14
     }
     // Changes inside our own bar or menus (labels, ticks, menus opening) are not Play's and
     // need no re-check; skipping them also means update() can never wake itself up.
-    const ours = n => !!(n.closest && n.closest(".gpt-bar, .gpt-panel"));
+    const ours = n => !!(n.closest && n.closest(".gpt-bar, .gpt-panel, .gpt-sec"));
     const oursOnly = r => ours(r.target) || (r.addedNodes.length + r.removedNodes.length > 0
         && [...r.addedNodes, ...r.removedNodes].every(n => n.classList && n.classList.contains("gpt-panel"))); // (a bar coming or going may be Play's doing)
     new MutationObserver(recs => { if (!recs.every(oursOnly)) schedule(); }).observe(document.documentElement, { childList: true, subtree: true });
