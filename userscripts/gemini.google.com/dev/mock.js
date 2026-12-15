@@ -20,6 +20,7 @@ const MODELS = [
 const state = { model: 'neon', chatModel: 'neon', level: 'Low', task: false, table: false, log: [] };
 window.mock = state;
 
+window.mockQuery = location.search;
 history.replaceState(null, '', '/app');
 
 const button = document.querySelector('[data-test-id="bard-mode-menu-button"]');
@@ -110,7 +111,30 @@ function openMenu() {
   document.body.append(overlay);
 }
 
-button.addEventListener('click', () => (overlay ? close() : setTimeout(state.table ? openTable : openMenu, 50)));
+button.addEventListener('click', () => {
+  state.log.push('picker');
+  if (state.dead) return; // drawn but not working yet, as on a slow load
+  return (overlay ? close() : setTimeout(state.table ? openTable : openMenu, 50));
+});
+
+// Voice takes the picker away and puts a fresh-looking one back, on Gemini's own model, with no
+// address change. state.voiceHides = true hides it instead of removing it.
+const switcher = document.querySelector('bard-mode-switcher');
+const row = switcher.parentElement;
+state.voice = (on) => {
+  close();
+  if (on && state.voiceHides) switcher.style.display = 'none';
+  else if (on) switcher.remove();
+  else {
+    switcher.style.display = '';
+    row.append(switcher);
+    state.reset('neon');
+  }
+};
+state.reset = (model) => {
+  state.model = state.chatModel = model;
+  paint();
+};
 
 const modes = [...document.querySelectorAll('.gem-segmented-button-action')];
 modes.forEach((mode, index) =>
@@ -135,3 +159,12 @@ for (const link of document.querySelectorAll('a')) {
   });
 }
 paint();
+
+// mock.html?late=20 : the picker arrives after 20s and ignores clicks for 6s more.
+const late = Number(new URLSearchParams(window.mockQuery ?? '').get('late'));
+if (late) {
+  switcher.remove();
+  state.dead = true;
+  setTimeout(() => row.append(switcher), late * 1000);
+  setTimeout(() => (state.dead = false), late * 1000 + 6000);
+}

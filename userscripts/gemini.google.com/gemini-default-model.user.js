@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gemini Default Model
 // @namespace    https://github.com/AryanBhanot/monkey-business
-// @version      0.3.1
+// @version      0.3.2
 // @description  Starts every new Gemini chat on your model and thinking level, with a separate default for Task mode.
 // @author       Aryan Bhanot
 // @license      MIT
@@ -24,6 +24,8 @@
 // - The thinking level is one setting for all models, not one per model. Auto has none.
 // - Clicking the picker quickly several times can open a "periodic table" view instead of
 //   the menu; its "List view" button brings the menu back.
+// - The picker can arrive long after the page, sit there unresponsive at first, and go away and
+//   come back without the address changing (voice does this), sometimes with Gemini's own model.
 // Gemini enforces Trusted Types, so everything here is built with createElement, never innerHTML.
 (() => {
   'use strict';
@@ -50,9 +52,11 @@
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => [...document.querySelectorAll(sel)];
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let guard = null; // while a job runs: is the page still the one it started on?
   const until = async (test, ms = 3000) => {
     const end = Date.now() + ms;
     for (;;) {
+      if (guard && !guard()) throw new Error('the page changed');
       const value = test();
       if (value) return value;
       if (Date.now() > end) throw new Error('timed out');
@@ -62,7 +66,9 @@
 
   // ---------- Gemini's model menu ----------
 
-  const picker = () => $('[data-test-id="bard-mode-menu-button"]');
+  const visible = (node) => node.checkVisibility();
+  // Only one you can see: voice may leave a hidden one behind.
+  const picker = () => $$('[data-test-id="bard-mode-menu-button"]').find(visible);
   const menu = () => $('[data-test-id="gem-mode-menu"]');
   const tableView = () => $('.compact-picker');
   const modelItems = () => $$('gem-menu-item[data-mode-id]');
@@ -73,11 +79,17 @@
   const locked = (id) => id.startsWith('upsell_');
   // The Chat / Task switch, matched by position so it works in any language.
   const modeButtons = () => $$('button.gem-segmented-button-action[aria-pressed]');
-  const mode = () => (modeButtons()[1]?.getAttribute('aria-pressed') === 'true' ? 'task' : 'chat');
+  // While the switch is missing (still loading, or in voice) the mode is the last one seen.
+  let lastMode = 'chat';
+  const mode = () => {
+    const on = modeButtons().findIndex((b) => b.getAttribute('aria-pressed') === 'true');
+    if (on >= 0) lastMode = on === 1 ? 'task' : 'chat';
+    return lastMode;
+  };
 
   async function openMenu() {
     if (!menu() && !tableView()) picker().click();
-    await until(() => menu() || tableView());
+    await until(() => menu() || tableView(), 5000);
     if (tableView()) {
       tableView().querySelector('.list-view-btn')?.click();
       await until(menu);
@@ -87,7 +99,7 @@
 
   async function closeMenu() {
     if (!menu() && !tableView()) return;
-    picker().click();
+    picker()?.click();
     await until(() => !menu() && !tableView());
   }
 
@@ -118,31 +130,43 @@
     }
   }
 
-  // One menu job at a time, with the menu hidden and focus put back afterwards.
-  let queue = Promise.resolve();
+  // A picker that can be used now, without cutting into your typing or a menu you have open.
+  let lastKey = 0;
+  const ready = () => {
+    const button = picker();
+    return button && !button.disabled && button.getAttribute('aria-disabled') !== 'true' && !menu() && !tableView() && Date.now() - lastKey > 300;
+  };
+
+  // Runs a job with the menu hidden, then puts focus back. Only start() runs jobs, one at a time,
+  // once ready() holds. Resolves to whether the job finished.
   let busy = false;
-  function run(job) {
-    queue = queue.then(async () => {
-      const focused = document.activeElement;
-      busy = true;
-      document.documentElement.classList.add('gdm-busy');
-      try {
-        await until(picker, 15000);
-        await job();
-      } catch (err) {
-        console.warn('[Gemini Default Model]', err);
-      }
-      try {
-        await closeMenu();
-      } catch (err) {
-        console.warn('[Gemini Default Model]', err);
-      }
-      await sleep(150); // let the closing animation finish while still hidden
-      busy = false;
-      document.documentElement.classList.remove('gdm-busy');
-      if (focused?.isConnected && focused !== document.body) focused.focus();
-    });
-    return queue;
+  async function run(job) {
+    const focused = document.activeElement;
+    const from = { path: location.pathname, mode: mode() };
+    let ok = false;
+    busy = true;
+    document.documentElement.classList.add('gdm-busy');
+    guard = () => picker() && location.pathname === from.path && mode() === from.mode;
+    try {
+      await job();
+      ok = true;
+    } catch (err) {
+      console.warn('[Gemini Default Model]', err);
+    }
+    guard = null;
+    try {
+      await closeMenu();
+    } catch (err) {
+      console.warn('[Gemini Default Model]', err);
+    }
+    await sleep(150); // let the closing animation finish while still hidden
+    busy = false;
+    document.documentElement.classList.remove('gdm-busy');
+    // Unless you have moved on to something else meanwhile.
+    const now = document.activeElement;
+    const ours = !now || now === document.body || now === picker() || now.closest('.cdk-overlay-container, .cdk-overlay-popover');
+    if (ours && focused?.isConnected && focused !== document.body) focused.focus();
+    return ok;
   }
 
   // Put the current mode on its defaults, touching only what differs.
@@ -150,15 +174,19 @@
     run(async () => {
       const which = mode();
       const want = config[which];
-      if (!want.model && !want.level) return;
+      const wanted = () => modelItems().find((i) => i.dataset.modeId === want.model);
       await openMenu();
+      // A menu opened early can still be filling up.
+      if (want.model) await until(wanted, 1500).catch(() => {});
+      if (!guard()) return;
       learn();
-      const item = modelItems().find((i) => i.dataset.modeId === want.model);
+      const item = wanted();
       if (item && !checked(item)) {
         item.click();
         await until(() => !menu());
         await sleep(250);
         await openMenu();
+        await until(() => wanted() && checked(wanted()), 1500);
       }
       if (which === 'chat' && want.level) {
         const level = (await openLevels()).find((i) => label(i) === want.level);
@@ -182,23 +210,98 @@
 
   const isNewChat = (path) => /^(\/u\/\d+)?\/(app|gem\/[^/]+)\/?$/.test(path);
 
-  let timer;
+  const MAX_TRIES = 5;
+  const SETTLE = 10000;
+  let due = 0; // when to apply the defaults; 0 = nothing to do
+  let tries = 0; // since this new chat, or its picker, appeared
+  let settled = 0; // until then, a model that changes by itself is Gemini's late start-up
+  let applied = null; // what the picker read after the defaults went in
+  let manual = false; // you picked a model yourself on this new chat
+  let reads = 0; // attempts left to read the menu for the settings panel
+
   function schedule(delay = 900) {
-    clearTimeout(timer);
     // Gemini sets its own model shortly after a page or mode appears, so wait for that first.
-    timer = setTimeout(() => isNewChat(location.pathname) && applyDefaults(), delay);
+    due = Date.now() + delay;
+    setTimeout(tick, delay + 10);
+  }
+  // A new chat, a new mode or new settings: your defaults count again.
+  function begin(delay) {
+    tries = 0;
+    manual = false;
+    applied = null;
+    settled = Date.now() + SETTLE;
+    schedule(delay);
   }
 
   let path = location.pathname;
   let current = mode();
+  let seen; // the picker as last seen; undefined while there is none
+  const reading = (button) => button.textContent.replace(/\s+/g, ' ').trim();
+
   function watch() {
-    if (location.pathname === path && mode() === current) return;
     const modeChanged = mode() !== current;
-    path = location.pathname;
-    current = mode();
-    // A new chat, or switching Chat/Task on one (which swaps Gemini's model).
-    if (isNewChat(path)) schedule(modeChanged ? 500 : 900);
+    if (location.pathname !== path || modeChanged) {
+      path = location.pathname;
+      current = mode();
+      // A new chat, or switching Chat/Task on one (which swaps Gemini's model).
+      if (isNewChat(path)) begin(modeChanged ? 500 : 900);
+      else due = 0;
+    }
+    if (busy) return;
+    const button = picker();
+    if (button !== seen) {
+      // It loaded late, or came back (from voice, say).
+      if (button && isNewChat(path) && !manual) {
+        if (!seen) {
+          tries = 0;
+          settled = Date.now() + SETTLE;
+        }
+        applied = null;
+        schedule();
+      }
+      seen = button;
+    } else if (button && applied !== null && !manual && Date.now() < settled && reading(button) !== applied) {
+      applied = null;
+      schedule(500);
+    }
   }
+
+  async function start() {
+    if (busy || !ready()) return;
+    if (reads && panel.matches(':popover-open')) {
+      reads = (await read()) ? 0 : reads - 1;
+    } else if (due && Date.now() >= due) {
+      due = 0;
+      const want = config[mode()];
+      if (!isNewChat(location.pathname) || manual || tries >= MAX_TRIES || (!want.model && !want.level)) return;
+      tries++;
+      const ok = await applyDefaults();
+      // A picker Gemini redrew during the job is not news. If it has gone, watch() sees it return.
+      seen = picker();
+      if (ok && seen) applied = reading(seen);
+      else if (!due) schedule(2000);
+    }
+  }
+
+  // Runs on page changes and once a second, as hiding something or changing the address
+  // need not touch anything the observer sees.
+  function tick() {
+    addButton();
+    watch();
+    // Learn from menus you open yourself too.
+    if (!busy && menu()) learn();
+    start();
+  }
+
+  document.addEventListener('keydown', (e) => e.isTrusted && (lastKey = Date.now()), true);
+  // Picking a model or level yourself wins over the defaults until the next new chat.
+  const picked = (e) => {
+    if (busy || !e.isTrusted || (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ')) return;
+    const item = e.target.closest?.('gem-menu-item[role="menuitemradio"]');
+    if (item && !locked(item.dataset.modeId || '')) manual = true;
+  };
+  document.addEventListener('click', picked, true);
+  document.addEventListener('keydown', picked, true);
 
   document.addEventListener(
     'click',
@@ -206,7 +309,7 @@
       if (!event.isTrusted) return;
       // "New chat" while already on a new chat does not change the address.
       const link = event.target.closest('a[href]');
-      if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && isNewChat(link.pathname) && link.pathname === location.pathname) schedule();
+      if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && isNewChat(link.pathname) && link.pathname === location.pathname) begin();
     },
     true
   );
@@ -248,7 +351,8 @@
     if (!panel.matches(':popover-open')) return;
     panel.hidePopover();
     panel.remove();
-    if (changed) schedule(100);
+    reads = 0;
+    if (changed) begin(100);
     changed = false;
   }
   // A manual popover, so Gemini's own menus can't close it; outside clicks and Escape are handled here.
@@ -324,7 +428,7 @@
 
   // Below the gear, or above it when there is more room there.
   function place() {
-    const gear = $('.gdm-open');
+    const gear = $$('.gdm-open').find(visible);
     if (!gear) return;
     const r = gear.getBoundingClientRect();
     const below = innerHeight - r.bottom;
@@ -347,14 +451,19 @@
     place();
     panel.querySelector('button')?.focus();
     // First run, or levels never seen: read this mode's menu quietly and fill the panel in.
-    if (!config.models[mode()].length || !config.levels.length) read();
+    if (!config.models[mode()].length || !config.levels.length) {
+      reads = 3;
+      tick();
+    }
   }
 
   GM_registerMenuCommand('Default model settings', openSettings);
 
   function addButton() {
-    const switcher = $('bard-mode-switcher');
-    if (!switcher || switcher.parentElement.querySelector('.gdm-open')) return;
+    const switcher = picker()?.closest('bard-mode-switcher');
+    // Drop gears whose picker has gone, so voice doesn't show a lone one.
+    for (const gear of $$('.gdm-open')) if (!switcher || gear.nextElementSibling !== switcher) gear.remove();
+    if (!switcher || switcher.previousElementSibling?.matches('.gdm-open')) return;
     const button = el('button', { type: 'button', className: 'gdm-open', title: 'Default model settings' }, icon(GEAR, 18));
     button.setAttribute('aria-label', 'Default model settings');
     button.addEventListener('click', (e) => {
@@ -415,13 +524,11 @@
     if (pending) return;
     pending = setTimeout(() => {
       pending = 0;
-      addButton();
-      watch();
-      // Learn from menus you open yourself too.
-      if (!busy && menu()) learn();
+      tick();
     }, 200);
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-pressed', 'aria-checked'] });
 
-  addButton();
-  if (isNewChat(path)) schedule();
+  setInterval(tick, 1000);
+  if (isNewChat(path)) begin();
+  tick();
 })();
