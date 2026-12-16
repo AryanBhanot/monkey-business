@@ -17,6 +17,7 @@ A collection of browser userscripts for [Violentmonkey](https://violentmonkey.gi
 | Script | Description | Install |
 | :---: | --- | --- |
 | <img src="https://www.gstatic.com/lamda/images/gemini_sparkle_4g_512_lt_f94943af3be039176192d.png" width="32" alt=""><br>Default Model | Starts every new chat on your chosen model and thinking level, with a separate default for Task mode. Set it from the gear next to the model picker. | [Install](https://raw.githubusercontent.com/AryanBhanot/monkey-business/main/userscripts/gemini.google.com/gemini-default-model.user.js) |
+| <img src="https://www.gstatic.com/lamda/images/gemini_sparkle_4g_512_lt_f94943af3be039176192d.png" width="32" alt=""><br>Faster Load | Makes Gemini finish loading sooner by cutting the time its startup spends waiting for the browser to be idle. | [Install](https://raw.githubusercontent.com/AryanBhanot/monkey-business/main/userscripts/gemini.google.com/gemini-faster-load.user.js) |
 
 ### play.google.com
 
