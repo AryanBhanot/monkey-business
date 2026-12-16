@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<!--
+  Checks gemini-superfast-load.user.js without touching the real site.
+  Run from the repo root:  python -m http.server 8771
+  Open:  http://localhost:8771/userscripts/gemini.google.com/dev/superfast-mock.html
+  Add ?off to see the same page without the script. Results appear on the page and in window.results.
+  It copies how Gemini loaded in December 2026; it cannot show how much faster the real site gets.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="require-trusted-types-for 'script'">
+  <title>Superfast load mock</title>
+  <script>
+    window.unsafeWindow = window;
+    window.GM_addStyle = (css) => {
+      const style = document.createElement('style');
+      style.textContent = css;
+      document.documentElement.append(style);
+      return style;
+    };
+    window.log = [];
+    window.note = (what) => log.push([what, Math.round(performance.now())]);
+    // Stands in for the userscript manager; ?off leaves the script out.
+    if (!location.search.includes('off')) {
+      const policy = trustedTypes.createPolicy('mock', { createScript: (s) => s });
+      const xhr = new XMLHttpRequest();
+      xhr.open('GET', '../gemini-superfast-load.user.js', false);
+      xhr.send();
+      const script = document.createElement('script');
+      script.text = policy.createScript(xhr.responseText);
+      document.documentElement.append(script);
+    }
+  </script>
+  <!-- The test id belongs to nobody. -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-MOCKMOCK00" onload="note('tracker ran')"></script>
+  <script async src="https://www.gstatic.com/og/_/js/k=og.qtm.en_US.EozHRPjbBhk.2019.O/rt=j/m=qabr,q_dnp,qcwid,qapid,qads/exm=qaaw,qadd,qaid,qein,qhaw,qhba,qhbr,qhch,qhga,qhid,qhin/d=1/ed=1/rs=AA2YrTtFYJMB-m9Y4eEMFgaoQWnvLinBgg" onload="note('account bar ran')"></script>
+</head>
+<body>
+  <top-bar-actions>
+    <desktop-get-app-button>Get app</desktop-get-app-button>
+    <button class="mdc-ripple-upgraded" id="plain">Share</button>
+    <button class="upgrade-button" id="upgrade">Upgrade</button>
+  </top-bar-actions>
+  <rich-textarea></rich-textarea>
+  <pre id="out"></pre>
+  <script>
+    const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+    const visible = (sel) => document.querySelector(sel).getClientRects().length > 0;
+    const LOG = 'https://play.google.com/log?format=json';
+
+    const viaXhr = (url) => new Promise((done) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', url);
+      xhr.setRequestHeader('X-Test', '1');
+      xhr.onload = () => done([xhr.readyState, xhr.status, xhr.responseText.slice(0, 20)]);
+      xhr.onerror = () => done('error');
+      xhr.send('[]');
+    });
+
+    requestIdleCallback(() => note('idle step before chat box'));
+    const cancelled = requestIdleCallback(() => note('CANCELLED STEP RAN'));
+    cancelIdleCallback(cancelled);
+    requestIdleCallback(() => requestIdleCallback(() => note('nested idle step')));
+
+    (async () => {
+      const r = {};
+      r.animationDuringLoad = getComputedStyle(document.body).animationDuration;
+      await wait(1500);
+      note('chat box added');
+      const editor = document.createElement('div');
+      editor.className = 'ql-editor';
+      editor.contentEditable = 'true';
+      document.querySelector('rich-textarea').append(editor);
+      await wait(50);
+      requestIdleCallback(() => note('idle step after chat box'));
+      await wait(1800);
+      r.animationAfterLoad = getComputedStyle(document.body).animationDuration;
+      r.getAppVisible = visible('desktop-get-app-button');
+      r.upgradeVisible = visible('#upgrade');
+      r.ordinaryButtonVisible = visible('#plain');
+      r.trackerLoaded = 'google_tag_manager' in window;
+      if (!location.search.includes('off')) {
+        r.logFetch = await fetch(LOG).then((x) => x.text());
+        r.logFetchRequest = await fetch(new Request(LOG)).then((x) => x.text());
+        r.logBeacon = navigator.sendBeacon(LOG, '');
+        r.logXhr = await viaXhr(LOG);
+      }
+      r.normalFetch = (await fetch('mock.js')).status;
+      const reused = new XMLHttpRequest();
+      const get = (url) => new Promise((done) => {
+        reused.onload = () => done([reused.status, reused.responseText.length > 100]);
+        reused.open('GET', url);
+        reused.send();
+      });
+      if (!location.search.includes('off')) await get(LOG);
+      r.reusedXhr = await get('mock.js');
+      r.requestsToLog = performance.getEntriesByType('resource').filter((e) => e.name.includes('play.google.com')).length;
+      r.log = log;
+      window.results = r;
+      document.querySelector('#out').textContent = JSON.stringify(r, null, 1);
+    })();
+  </script>
+</body>
+</html>
