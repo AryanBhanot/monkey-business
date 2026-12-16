@@ -5,7 +5,7 @@
 // @author      AryanBhanot
 // @icon        https://raw.githubusercontent.com/AryanBhanot/monkey-business/main/userscripts/play.google.com/icons/play-store-tweaks.png?v=0.10.0
 // @match       https://play.google.com/*
-// @version     0.20.4
+// @version     0.20.5
 // @license     MIT
 // @homepageURL https://github.com/AryanBhanot/monkey-business
 // @supportURL  https://github.com/AryanBhanot/monkey-business/issues
@@ -210,7 +210,7 @@
     const style = document.createElement("style");
     style.textContent = `
 .gpt-bar { --gpt-h: 36px; --gpt-r: 8px; --gpt-fs: 14px; --gpt-ls: .15px;
-    --gpt-accent: #01875f; --gpt-outline: #747775; --gpt-hover: rgba(1,135,95,.08);
+    --gpt-accent: #01875f; --gpt-outline: #747775; --gpt-accent-hover: #056449; --gpt-hover: rgba(26,115,232,.04); --gpt-press: rgba(26,115,232,.16);
     position: relative; z-index: 3; /* above the hero-banner overlay on apps with a trailer */
     display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
 /* The slice: Google's own button row. Our bar dissolves into it (display: contents) and every
@@ -236,21 +236,28 @@
 .gpt-bar.gpt-stack .gpt-btn { padding: 0 10px; } /* phones: tighter */
 .gpt-bar.gpt-float { position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; margin: 0; padding: 8px; background: #fff;
     border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,.3); }
-.gpt-btn, .gpt-gear { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: var(--gpt-h);
+.gpt-btn, .gpt-gear { position: relative; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: var(--gpt-h);
     border-radius: var(--gpt-r); font: 500 var(--gpt-fs)/var(--gpt-fs) "Google Sans", Roboto, Arial, sans-serif; letter-spacing: var(--gpt-ls);
     text-decoration: none !important; white-space: nowrap; cursor: pointer; text-shadow: none; -webkit-tap-highlight-color: transparent;
     /* Keep each button on its own compositor layer with greyscale text, always (not only
        while animating), so the text never switches rendering and "glows". Same as Google's buttons. */
     transform: translateZ(0); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
-    transition: background-color .28s cubic-bezier(.4,0,.2,1), box-shadow .28s cubic-bezier(.4,0,.2,1); }
+    transition: box-shadow .28s cubic-bezier(.4,0,.2,1); } /* only the shadow fades slowly, as on Google's */
 .gpt-btn { -webkit-touch-callout: none; padding: 0 14px; border: 0; margin: 0; min-width: 0; min-height: 0; color: #fff !important; } /* Play gives every <button> a 40px minimum */
-/* Like Google's Install button: it DARKENS and gains a small shadow. The strength matches
-   the darkest Install hover Play uses (#01875f -> about #095943, i.e. #202124 at ~45%). */
-.gpt-btn:hover, .gpt-btn:focus-visible { box-shadow: inset 0 0 0 999px rgba(32,33,36,.42), 0 1px 2px rgba(60,64,67,.3), 0 1px 3px 1px rgba(60,64,67,.15); }
-.gpt-btn:active { box-shadow: inset 0 0 0 999px rgba(32,33,36,.52); }
+/* Like Google's Install button, which darkens almost at once (15ms) while its shadow fades in
+   over 280ms. Same build as Google's: a dark layer under the label whose opacity changes
+   (#01875f -> #095943 on hover, i.e. #202124 at 45%), and a second one while pressed. */
+.gpt-btn::before, .gpt-btn::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: #202124; opacity: 0; pointer-events: none; }
+.gpt-btn::before { transition: opacity 15ms linear; }
+.gpt-btn::after { transition: opacity .15s linear; }
+.gpt-btn:hover::before, .gpt-btn:focus-visible::before { opacity: .45; }
+.gpt-btn:active::after { opacity: .2; transition-duration: 75ms; }
+.gpt-btn:hover, .gpt-btn:focus-visible { box-shadow: 0 1px 2px rgba(60,64,67,.3), 0 1px 3px 1px rgba(60,64,67,.15); }
+.gpt-btn:active { box-shadow: 0 1px 2px rgba(60,64,67,.3), 0 2px 6px 2px rgba(60,64,67,.15); }
 .gpt-gear { width: var(--gpt-h); min-width: 0; min-height: 0; padding: 0; margin: 0; background: transparent; border: 1px solid var(--gpt-outline); color: var(--gpt-accent); }
-.gpt-gear:hover { background: var(--gpt-hover); }
-.gpt-gear:active { background: rgba(1,135,95,.16); }
+/* The gear follows Google's outlined button ("Install on more devices") */
+.gpt-gear:hover { background: var(--gpt-hover); color: var(--gpt-accent-hover); }
+.gpt-gear:active { background: var(--gpt-press); }
 .gpt-btn:focus-visible, .gpt-gear:focus-visible { outline: 2px solid var(--gpt-accent); outline-offset: 2px; }
 .gpt-gear svg { width: 20px; height: 20px; fill: currentColor; pointer-events: none; }
 /* Copy: [icon | format] */
@@ -352,10 +359,8 @@ html[data-gpt-theme="dark"] .gpt-panel .gpt-row label:hover { background: none; 
 @keyframes gpt-flash { from { background: rgba(1,135,95,.25); } to { background: transparent; } }
 html[data-gpt-theme="dark"] .gpt-panel .gpt-x:hover { background: rgba(255,255,255,.1); }
 html[data-gpt-theme="dark"] .gpt-panel .gpt-add:hover { background: rgba(129,201,149,.12); }
-html[data-gpt-theme="dark"] .gpt-bar, .gpt-bar.gpt-ondark { --gpt-accent: #81c995; --gpt-outline: #8e918f; --gpt-hover: rgba(129,201,149,.12); }
-.gpt-bar.gpt-ondark .gpt-gear:active { background: rgba(129,201,149,.2); }
+html[data-gpt-theme="dark"] .gpt-bar, .gpt-bar.gpt-ondark { --gpt-accent: #81c995; --gpt-accent-hover: #81c995; --gpt-outline: #8e918f; --gpt-hover: rgba(129,201,149,.12); --gpt-press: rgba(129,201,149,.2); }
 html[data-gpt-theme="dark"] .gpt-bar.gpt-float { background: #2d2f31; }
-html[data-gpt-theme="dark"] .gpt-gear:active { background: rgba(129,201,149,.2); }
 .gpt-secs { display: flex; flex-direction: column; }
 .gpt-secs > * { min-width: 0; }
 .gpt-sec { display: inline-flex; gap: 2px; margin-left: auto; padding-left: 8px; flex: none; align-self: center; }
