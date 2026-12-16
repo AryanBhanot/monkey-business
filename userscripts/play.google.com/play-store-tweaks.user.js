@@ -5,7 +5,7 @@
 // @author      AryanBhanot
 // @icon        https://raw.githubusercontent.com/AryanBhanot/monkey-business/main/userscripts/play.google.com/icons/play-store-tweaks.png?v=0.10.0
 // @match       https://play.google.com/*
-// @version     0.20.3
+// @version     0.20.4
 // @license     MIT
 // @homepageURL https://github.com/AryanBhanot/monkey-business
 // @supportURL  https://github.com/AryanBhanot/monkey-business/issues
@@ -220,6 +220,8 @@
 /* Spacing is a right margin on the items we know (a gap would also pad Google's invisible helpers) */
 .gpt-slice .gpt-other { margin: 0 !important; }
 .gpt-slice .gpt-item { margin: 0 8px 0 0 !important; }
+/* Game pages: "Install on more devices" has a 24px left margin on the button itself */
+.gpt-slice .gpt-other button { margin-left: 0 !important; margin-right: 0 !important; }
 .gpt-bar.gpt-inline > * { margin: 0 8px 0 0; }
 .gpt-bar.gpt-inline > .gpt-break { margin: 0; }
 .gpt-contents { display: contents !important; }
